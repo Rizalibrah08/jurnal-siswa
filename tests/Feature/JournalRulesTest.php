@@ -1,0 +1,126 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Enrollment;
+use App\Models\Journal;
+use App\Models\Period;
+use App\Models\Student;
+use App\Models\User;
+use App\Services\JournalService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class JournalRulesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->travelTo(now()->setDate(2026, 12, 16)->setTime(12, 0));
+        $this->seed();
+    }
+
+    public function test_login_page_is_available(): void
+    {
+        $this->get('/masuk')->assertOk()->assertInertia(fn ($page) => $page->component('Login')->has('classes')->has('students'));
+    }
+
+    public function test_wali_login_uses_class_student_and_birth_date(): void
+    {
+        $student = Student::first();
+        $this->post('/masuk', ['class_id' => $student->class_id, 'student_id' => $student->id, 'password' => '15032013'])
+            ->assertRedirect('/beranda');
+        $this->assertAuthenticatedAs($student->user);
+    }
+
+    public function test_staff_login_has_separate_page_without_student_list(): void
+    {
+        $this->get('/masuk/petugas')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Login')->where('audience', 'petugas')->has('students', 0)->has('classes', 0));
+        $this->get('/masuk')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('audience', 'wali')->has('students', 8));
+    }
+
+    public function test_wali_cannot_open_another_students_journal(): void
+    {
+        $service = app(JournalService::class);
+        $service->materialize();
+        $student = Student::first();
+        $journal = Journal::where('student_id', '!=', $student->id)->firstOrFail();
+        $this->actingAs($student->user)->get('/jurnal/'.$journal->id)->assertForbidden();
+    }
+
+    public function test_autosave_rejects_old_version_and_late_changes(): void
+    {
+        $service = app(JournalService::class);
+        $service->materialize();
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $user = $journal->student->user;
+        $activity = $journal->activities()->first();
+        $this->actingAs($user)->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'answers' => [$activity->id => true]])->assertOk()->assertJsonPath('student.name', $journal->student->name)->assertJsonPath('placement.school_class.id', $journal->placement->class_id);
+        $this->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'testimony' => 'Tab lama'])->assertStatus(409);
+        $this->travelTo(now()->setTime(23, 59));
+        $this->patchJson('/jurnal/'.$journal->id, ['version' => 1, 'testimony' => 'Terlambat'])->assertStatus(423);
+    }
+
+    public function test_incomplete_report_cannot_be_sent(): void
+    {
+        app(JournalService::class)->materialize();
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $this->actingAs($journal->student->user)->postJson('/jurnal/'.$journal->id.'/kirim', ['version' => 0])->assertUnprocessable();
+    }
+
+    public function test_completed_answers_still_explain_missing_daily_testimony_and_suggestion(): void
+    {
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $journal->update(['answers' => $journal->activities()->mapWithKeys(fn ($activity) => [$activity->id => false])->all()]);
+        $this->actingAs($journal->student->user)
+            ->postJson('/jurnal/'.$journal->id.'/kirim', ['version' => 0])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['testimony', 'suggestion'])
+            ->assertJsonMissingValidationErrors(['answers', 'photo']);
+    }
+
+    public function test_overlapping_period_is_rejected(): void
+    {
+        $this->actingAs(User::whereJsonContains('roles', 'admin')->first());
+        $this->post('/admin/periode', ['name' => 'Bertumpuk', 'start_date' => '2026-12-16', 'end_date' => '2026-12-25', 'retention_days' => 365])
+            ->assertSessionHasErrors('start_date');
+        $this->assertSame(1, Period::count());
+    }
+
+    public function test_journal_entry_and_report_results_use_separate_pages(): void
+    {
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $this->actingAs($journal->student->user);
+        $this->get('/jurnal')->assertInertia(fn ($page) => $page->component('JournalList'));
+        $this->get('/jurnal/'.$journal->id)->assertInertia(fn ($page) => $page->component('Journal'));
+        $this->get('/laporan/'.$journal->id)->assertOk()->assertInertia(fn ($page) => $page->component('ReportDetail'));
+        $other = Journal::where('student_id', '!=', $journal->student_id)->firstOrFail();
+        $this->get('/laporan/'.$other->id)->assertForbidden();
+    }
+
+    public function test_report_summary_uses_all_filtered_days_and_counts_false_answers(): void
+    {
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $journal->update(['answers' => $journal->activities()->mapWithKeys(fn ($activity) => [$activity->id => false])->all(), 'testimony' => 'Terisi', 'suggestion' => 'Terisi']);
+        $this->actingAs($journal->student->user)->get('/laporan?date=2026-12-16')->assertInertia(fn ($page) => $page
+            ->component('Reports')->where('summary.total', 1)->where('summary.complete', 1)
+            ->where('summary.activities.0.done', 0)->where('summary.activities.0.not_done', 1)->where('summary.activities.0.unanswered', 0));
+    }
+
+    public function test_period_recap_includes_days_outside_current_page(): void
+    {
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $start = today()->subDays(39);
+        $journal->period->update(['start_date' => $start]);
+        $journal->placement->update(['starts_on' => $start]);
+        Enrollment::where('period_id', $journal->period_id)->where('student_id', $journal->student_id)->update(['joined_on' => $start]);
+        $this->actingAs($journal->student->user)->get('/laporan')->assertInertia(fn ($page) => $page
+            ->has('journals', 30)->where('pagination.total', 40)->where('summary.total', 40)
+            ->where('summary.activities.0.total', 40));
+    }
+}
