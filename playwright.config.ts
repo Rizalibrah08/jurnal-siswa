@@ -5,9 +5,16 @@ export default defineConfig({
     workers: 1,
     timeout: 60000,
     use: {
-        baseURL: "http://127.0.0.1:8000",
+        baseURL: "http://127.0.0.1:8001",
         trace: "retain-on-failure",
         screenshot: "only-on-failure",
+    },
+    webServer: {
+        command:
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/browser/start-server.ps1",
+        url: "http://127.0.0.1:8001/masuk",
+        reuseExistingServer: false,
+        timeout: 120000,
     },
     projects: [
         { name: "desktop", use: { ...devices["Desktop Chrome"] } },

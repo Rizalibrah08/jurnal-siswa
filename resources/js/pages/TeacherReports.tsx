@@ -23,7 +23,6 @@ const dateLabel = (date: string, full = false) =>
 
 export default function TeacherReports({
     journals,
-    periods,
     classes,
     filters,
     summary,
@@ -153,23 +152,6 @@ export default function TeacherReports({
 
             <section className="card teacher-report-filters">
                 <div className="filters">
-                    <label>
-                        <span>Periode kegiatan</span>
-                        <select
-                            aria-label="Filter periode"
-                            value={filters.period_id ?? ""}
-                            onChange={(event) =>
-                                filter("period_id", event.target.value)
-                            }
-                        >
-                            <option value="">Semua periode</option>
-                            {periods.map((period) => (
-                                <option key={period.id} value={period.id}>
-                                    {period.name}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
                     {classes.length > 1 && (
                         <label>
                             <span>Kelas</span>

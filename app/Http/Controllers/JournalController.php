@@ -10,7 +10,9 @@ use App\Models\Period;
 use App\Models\Placement;
 use App\Models\SchoolClass;
 use App\Services\JournalService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -27,6 +29,7 @@ class JournalController extends Controller
             return redirect('/laporan');
         }
         $this->service->materialize();
+        $staffDashboard = $request->is('beranda') && session('role', $request->user()->roles[0]) !== 'wali';
         $query = $this->service->visible($request->user());
         foreach (['period_id', 'student_id'] as $filter) {
             if ($request->filled($filter)) {
@@ -39,14 +42,39 @@ class JournalController extends Controller
         if ($request->filled('halaqah_id')) {
             $query->whereHas('placement', fn ($q) => $q->where('halaqah_id', $request->integer('halaqah_id')));
         }
-        if ($request->filled('date')) {
+        if ($request->filled('date') && ! $staffDashboard) {
             $query->whereDate('date', $request->date);
         }
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
-        if ($request->is('beranda') && ! $request->user()->hasRole('wali')) {
-            $query->whereDate('date', today());
+        $dashboardSummary = null;
+        if ($staffDashboard) {
+            $validated = $request->validate([
+                'range' => 'sometimes|string|in:daily,weekly,monthly',
+                'date' => 'sometimes|required|date_format:Y-m-d|before_or_equal:'.today()->toDateString(),
+            ]);
+            $range = $validated['range'] ?? 'daily';
+            $anchor = Carbon::parse($validated['date'] ?? today()->toDateString());
+            $start = match ($range) {
+                'weekly' => $anchor->copy()->startOfWeek(1),
+                'monthly' => $anchor->copy()->startOfMonth(),
+                default => $anchor->copy(),
+            };
+            $end = match ($range) {
+                'weekly' => $anchor->copy()->endOfWeek(7)->min(today()),
+                'monthly' => $anchor->copy()->endOfMonth()->min(today()),
+                default => $anchor->copy(),
+            };
+            $query->whereBetween('date', [$start->toDateString(), $end->toDateString()]);
+            $summaryJournals = (clone $query)->setEagerLoads([])->with('period.activities')->get();
+            $totals = $this->service->summarize($summaryJournals);
+            $dashboardSummary = [
+                'range' => $range, 'anchor_date' => $anchor->toDateString(), 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString(),
+                'date_label' => $range === 'daily' ? $end->translatedFormat('l, d F Y') : $start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y'),
+                'total' => $totals['total'], 'complete' => $totals['complete'], 'sent' => $totals['sent'],
+                'students' => $summaryJournals->pluck('student_id')->unique()->count(),
+            ];
         }
         $teacherReport = $request->is('laporan') && session('role', $request->user()->roles[0]) === 'wali_kelas';
         $summary = null;
@@ -66,6 +94,7 @@ class JournalController extends Controller
         $placements = Placement::whereIn('id', (clone $all)->select('journals.placement_id'));
 
         return Inertia::render($request->is('beranda') ? 'Dashboard' : ($request->is('jurnal') ? 'JournalList' : ($teacherReport ? 'TeacherReports' : 'Reports')), [
+            'dashboard_summary' => $dashboardSummary,
             'teacher_summary' => $teacherSummary,
             'summary' => $summary,
             'journals' => $journals, 'pagination' => ['links' => $page->linkCollection(), 'total' => $page->total(), 'from' => $page->firstItem(), 'to' => $page->lastItem()],
@@ -103,6 +132,13 @@ class JournalController extends Controller
         return response()->json($this->service->payload($this->service->save($journal, $data)));
     }
 
+    public function availability(Request $request, Journal $journal): JsonResponse
+    {
+        $this->owner($request, $journal);
+
+        return response()->json(['activities' => $this->service->activityAvailability($journal)])->header('Cache-Control', 'private, no-store');
+    }
+
     public function send(Request $request, Journal $journal)
     {
         $this->owner($request, $journal);
@@ -110,6 +146,9 @@ class JournalController extends Controller
         $updated = DB::transaction(function () use ($journal, $request) {
             $j = Journal::lockForUpdate()->findOrFail($journal->id);
             $this->service->writable($j, $request->integer('version'));
+            if ($j->activities()->contains(fn ($activity) => ! $activity->availableFor($j))) {
+                throw ValidationException::withMessages(['answers' => 'Masih ada kegiatan yang belum waktunya diisi. Kirim laporan setelah seluruh kegiatan dibuka.']);
+            }
             if (! $j->complete()) {
                 throw ValidationException::withMessages($j->missingFields());
             }

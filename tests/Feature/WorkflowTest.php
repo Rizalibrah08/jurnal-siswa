@@ -26,7 +26,7 @@ class WorkflowTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(now()->setDate(2026, 12, 16)->setTime(12, 0));
+        $this->travelTo(now()->setDate(2026, 12, 16)->setTime(20, 0));
         $this->seed();
         Storage::fake('local');
     }

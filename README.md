@@ -85,7 +85,7 @@ composer audit
 npm audit
 ```
 
-Perintah pembuatan database cukup sekali. Browser test menggunakan server lokal dan **data demo**, bukan database test. Untuk menjalankan PHP tanpa script PowerShell: `php -d extension=gd vendor/bin/phpunit` (bila GD sudah aktif, hilangkan `-d extension=gd`).
+Perintah pembuatan database pengujian PHP cukup sekali. `npx playwright test` menyalakan server terpisah di `http://127.0.0.1:8001` dan membuat database `jurnal_santri_browser_test` otomatis. Database khusus browser ini dikosongkan dan diisi data sintetis setiap kali pengujian dimulai. Script memeriksa koneksi sebelum pengosongan agar hanya database pengujian lokal tersebut yang dapat digunakan. Untuk menjalankan PHP tanpa script PowerShell: `php -d extension=gd vendor/bin/phpunit` (bila GD sudah aktif, hilangkan `-d extension=gd`).
 
 Pemeriksaan mencakup akses antar keluarga/kelas/halaqoh, versi tab lama, batas waktu, kelengkapan, foto privat/penggantian gagal, koreksi/kirim ulang, reset password, retensi dan ekspor. Screenshot dan PDF pemeriksaan berada di `../artifacts/` dan tidak masuk Git.
 

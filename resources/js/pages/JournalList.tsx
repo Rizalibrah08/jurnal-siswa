@@ -1,4 +1,4 @@
-import { Link, router } from "@inertiajs/react";
+import { Link } from "@inertiajs/react";
 import {
     ArrowRight,
     CalendarDays,
@@ -6,14 +6,10 @@ import {
     PencilLine,
 } from "lucide-react";
 import { Badge, Empty, Layout, PageHeading } from "../components/UI";
+import JournalProgress from "../components/JournalProgress";
 import type { ReportProps } from "../types";
 
-export default function JournalList({
-    journals,
-    periods,
-    filters,
-    pagination,
-}: ReportProps) {
+export default function JournalList({ journals, pagination }: ReportProps) {
     return (
         <Layout title="Jurnal harian">
             <PageHeading
@@ -30,33 +26,6 @@ export default function JournalList({
                     </p>
                 </div>
             </div>
-            <section className="card filter-card">
-                <div className="filters">
-                    <label>
-                        <span>Periode pengisian</span>
-                        <select
-                            aria-label="Filter periode"
-                            value={filters.period_id ?? ""}
-                            onChange={(event) =>
-                                router.get(
-                                    "/jurnal",
-                                    event.target.value
-                                        ? { period_id: event.target.value }
-                                        : {},
-                                    { preserveState: true },
-                                )
-                            }
-                        >
-                            <option value="">Semua periode</option>
-                            {periods.map((period) => (
-                                <option key={period.id} value={period.id}>
-                                    {period.name}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                </div>
-            </section>
             {journals.length ? (
                 <div className="journal-register">
                     <div
@@ -72,80 +41,86 @@ export default function JournalList({
                         className="journal-register-list"
                         aria-label="Daftar jurnal harian"
                     >
-                        {journals.map((journal) => (
-                            <li key={journal.id}>
-                                <Link
-                                    className={`journal-day ${journal.editable ? "" : "locked"}`}
-                                    href={
-                                        journal.editable
-                                            ? `/jurnal/${journal.id}`
-                                            : `/laporan/${journal.id}`
-                                    }
-                                >
-                                    <div className="journal-register-date">
-                                        <h2>{journal.date_label}</h2>
-                                    </div>
-                                    <div className="journal-register-status">
-                                        <Badge
-                                            tone={
-                                                journal.complete
-                                                    ? "green"
-                                                    : "amber"
-                                            }
-                                        >
-                                            {journal.complete
-                                                ? "Isian lengkap"
-                                                : "Belum lengkap"}
-                                        </Badge>
-                                        <span className="muted">
-                                            {journal.label}
-                                        </span>
-                                    </div>
-                                    <div className="journal-register-access">
-                                        <span className="journal-register-access-label">
-                                            {journal.editable ? (
-                                                <PencilLine
-                                                    size={16}
-                                                    aria-hidden="true"
-                                                />
-                                            ) : (
-                                                <LockKeyhole
-                                                    size={16}
-                                                    aria-hidden="true"
-                                                />
-                                            )}
-                                            {journal.editable
-                                                ? "Bisa diisi"
-                                                : "Terkunci"}
-                                        </span>
-                                        <span className="muted">
-                                            {journal.editable
-                                                ? "Batas: "
-                                                : "Sejak: "}
-                                            {journal.deadline}
-                                        </span>
-                                    </div>
-                                    <span
-                                        className={`button compact journal-register-action ${journal.editable ? "" : "secondary"}`}
+                        {journals.map((journal) => {
+                            return (
+                                <li key={journal.id}>
+                                    <Link
+                                        className={`journal-day ${journal.editable ? "" : "locked"}`}
+                                        href={
+                                            journal.editable
+                                                ? `/jurnal/${journal.id}`
+                                                : `/laporan/${journal.id}`
+                                        }
                                     >
-                                        {journal.editable
-                                            ? journal.status === "correction"
-                                                ? "Perbaiki isian"
-                                                : "Isi jurnal"
-                                            : "Lihat hasil"}
-                                        <ArrowRight
-                                            size={17}
-                                            aria-hidden="true"
-                                        />
-                                    </span>
-                                    {journal.status === "correction" && (
-                                        <p className="error-text journal-register-note">
-                                            {journal.correction_note}
-                                        </p>
-                                    )}
-                                </Link>
-                            </li>
-                        ))}
+                                        <div className="journal-register-date">
+                                            <h2>{journal.date_label}</h2>
+                                            <JournalProgress
+                                                journal={journal}
+                                            />
+                                        </div>
+                                        <div className="journal-register-status">
+                                            <Badge
+                                                tone={
+                                                    journal.complete
+                                                        ? "green"
+                                                        : "amber"
+                                                }
+                                            >
+                                                {journal.complete
+                                                    ? "Isian lengkap"
+                                                    : "Belum lengkap"}
+                                            </Badge>
+                                            <span className="muted">
+                                                {journal.label}
+                                            </span>
+                                        </div>
+                                        <div className="journal-register-access">
+                                            <span className="journal-register-access-label">
+                                                {journal.editable ? (
+                                                    <PencilLine
+                                                        size={16}
+                                                        aria-hidden="true"
+                                                    />
+                                                ) : (
+                                                    <LockKeyhole
+                                                        size={16}
+                                                        aria-hidden="true"
+                                                    />
+                                                )}
+                                                {journal.editable
+                                                    ? "Bisa diisi"
+                                                    : "Terkunci"}
+                                            </span>
+                                            <span className="muted">
+                                                {journal.editable
+                                                    ? "Batas: "
+                                                    : "Sejak: "}
+                                                {journal.deadline}
+                                            </span>
+                                        </div>
+                                        <span
+                                            className={`button compact journal-register-action ${journal.editable ? "" : "secondary"}`}
+                                        >
+                                            {journal.editable
+                                                ? journal.status ===
+                                                  "correction"
+                                                    ? "Perbaiki isian"
+                                                    : "Isi jurnal"
+                                                : "Lihat hasil"}
+                                            <ArrowRight
+                                                size={17}
+                                                aria-hidden="true"
+                                            />
+                                        </span>
+                                        {journal.status === "correction" && (
+                                            <p className="error-text journal-register-note">
+                                                {journal.correction_note}
+                                            </p>
+                                        )}
+                                    </Link>
+                                </li>
+                            );
+                        })}
                     </ul>
                 </div>
             ) : (

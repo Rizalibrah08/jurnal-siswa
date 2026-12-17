@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Activity;
 use App\Models\Audit;
 use App\Models\Enrollment;
 use App\Models\Journal;
@@ -82,10 +83,17 @@ class JournalService
             $this->writable($journal, (int) $data['version']);
             $before = $journal->only(['answers', 'testimony', 'suggestion', 'status']);
             if (isset($data['answers'])) {
-                $allowed = $journal->activities()->pluck('id')->all();
+                $allowed = $journal->activities()->keyBy('id');
                 foreach ($data['answers'] as $id => $value) {
-                    if (! in_array((int) $id, $allowed, true) || ! is_bool($value)) {
+                    $activity = $allowed->get((int) $id);
+                    if (! $activity || ! is_bool($value)) {
                         throw ValidationException::withMessages(['answers' => 'Jawaban kegiatan tidak valid.']);
+                    }
+                    if (! $activity->availableFor($journal)) {
+                        $time = $activity->openingActivityFor($journal->period)?->opens_at;
+                        throw ValidationException::withMessages(['answers' => $time
+                            ? $activity->name.' baru dapat diisi mulai pukul '.$time.' WIB.'
+                            : 'Jadwal salat untuk '.$activity->name.' belum tersedia. Hubungi admin sekolah.']);
                     }
                 }
                 $journal->answers = array_replace($journal->answers ?? [], $data['answers']);
@@ -128,10 +136,21 @@ class JournalService
         return array_merge($journal->toArray(), [
             'missing_fields' => $journal->missingFields(),
             'date' => $journal->date->toDateString(), 'date_label' => $journal->date->translatedFormat('l, d F Y'),
-            'activities' => $journal->activities()->values(), 'editable' => $journal->editable(), 'complete' => $journal->complete(),
+            'activities' => $this->activityAvailability($journal), 'editable' => $journal->editable(), 'complete' => $journal->complete(),
             'needs_photo' => $journal->needsPhoto(), 'has_photo' => (bool) $journal->photo_path, 'label' => $journal->label(),
             'deadline' => ($journal->reopened_until ?? $journal->date->copy()->setTime(23, 59))->format('d M Y, H.i').' WIB',
         ]);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function activityAvailability(Journal $journal): array
+    {
+        return $journal->activities()->map(fn (Activity $activity) => [
+            ...$activity->toArray(),
+            'opens_at' => $activity->openingActivityFor($journal->period)?->opens_at,
+            'follows_prayer' => $activity->followedPrayer(),
+            'available' => $activity->availableFor($journal),
+        ])->values()->all();
     }
 
     /** @return array<string, mixed> */

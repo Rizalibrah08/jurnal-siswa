@@ -31,6 +31,9 @@ export interface Activity {
     name: string;
     category: string;
     weekdays: number[];
+    opens_at: string | null;
+    follows_prayer?: string | null;
+    available?: boolean;
 }
 export interface Enrollment {
     id: number;
@@ -91,6 +94,17 @@ export interface Shared {
     today_label: string;
 }
 export interface ReportProps {
+    dashboard_summary?: {
+        range: "daily" | "weekly" | "monthly";
+        anchor_date: string;
+        start_date: string;
+        end_date: string;
+        date_label: string;
+        total: number;
+        complete: number;
+        sent: number;
+        students: number;
+    } | null;
     teacher_summary?: {
         students: StudentReportSummary[];
         date_start: string | null;

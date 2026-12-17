@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { test, expect } from "@playwright/test";
+import { openPrayerSchedule } from "./schedule-fixture";
 
 test("wali masuk, autosave jurnal, dan PDF tersedia", async ({
     page,
@@ -46,6 +47,10 @@ test("wali masuk, autosave jurnal, dan PDF tersedia", async ({
     await page
         .getByLabel("Testimoni wali")
         .fill("Ananda belajar disiplin bersama keluarga.");
+    const answeredActivities = await page
+        .locator(".answer-buttons button.selected")
+        .count();
+    const totalActivities = await page.locator(".activity-row").count();
     await page.getByRole("link", { name: "Kembali ke jurnal" }).click();
     await expect(
         page.getByRole("heading", { name: "Jurnal harian", exact: true }),
@@ -53,6 +58,23 @@ test("wali masuk, autosave jurnal, dan PDF tersedia", async ({
     await expect(
         page.getByRole("link", { name: "Unduh PDF", exact: true }),
     ).toHaveCount(0);
+    const firstJournal = page.locator(".journal-day").first();
+    await expect(firstJournal.getByRole("progressbar")).toHaveAttribute(
+        "aria-valuenow",
+        String(answeredActivities),
+    );
+    await expect(firstJournal.getByRole("progressbar")).toHaveAttribute(
+        "aria-valuemax",
+        String(totalActivities),
+    );
+    await expect(firstJournal).toContainText(
+        `${answeredActivities}/${totalActivities} kegiatan diisi`,
+    );
+    expect(answeredActivities).toBeGreaterThan(0);
+    await page.screenshot({
+        path: `../artifacts/journal-list-progress-${info.project.name}.png`,
+        fullPage: true,
+    });
     await page.locator(".journal-day").first().click();
     await expect(page.getByLabel("Testimoni wali")).toHaveValue(
         "Ananda belajar disiplin bersama keluarga.",
@@ -89,6 +111,22 @@ test("wali masuk, autosave jurnal, dan PDF tersedia", async ({
         "href",
         /\/laporan\/\d+$/,
     );
+    const firstReport = page.locator(".report-day").first();
+    await expect(firstReport.getByRole("progressbar")).toHaveAttribute(
+        "aria-valuenow",
+        String(answeredActivities),
+    );
+    await expect(firstReport.getByRole("progressbar")).toHaveAttribute(
+        "aria-valuemax",
+        String(totalActivities),
+    );
+    await expect(firstReport).toContainText(
+        `${answeredActivities}/${totalActivities} kegiatan diisi`,
+    );
+    await page.screenshot({
+        path: `../artifacts/report-list-progress-${info.project.name}.png`,
+        fullPage: true,
+    });
     await page.getByRole("tab", { name: "Rekap periode", exact: true }).click();
     await expect(
         page.getByRole("heading", { name: "Rekap kegiatan", exact: true }),
@@ -145,75 +183,88 @@ test("admin mengelola data dan melihat laporan", async ({ page }, info) => {
 
 test("isian kurang tetap di jurnal dan kirim berhasil kembali ke beranda", async ({
     page,
+    browser,
 }, info) => {
-    await page.goto("/masuk");
-    await page
-        .getByLabel("Kelas", { exact: true })
-        .selectOption({ label: "Kelas 8A" });
-    await page.getByLabel("Nama siswa").selectOption({ label: "Umar Faruq" });
-    await page.getByLabel("Password tanggal lahir siswa").fill("15032013");
-    await page.getByRole("button", { name: "Masuk", exact: true }).click();
-    await page.getByRole("link", { name: "Isi hari ini" }).click();
-    await expect(
-        page.getByRole("heading", { name: "Isi jurnal harian", exact: true }),
-    ).toBeVisible();
-    const answers = page
-        .locator(".answer-buttons")
-        .getByRole("button", { name: /^Belum/ });
-    for (let i = 0; i < (await answers.count()); i++) {
-        await answers.nth(i).click();
-        await expect(page.locator(".save-status")).toHaveText("Tersimpan");
+    const restoreSchedule = await openPrayerSchedule(browser);
+    try {
+        await page.goto("/masuk");
+        await page
+            .getByLabel("Kelas", { exact: true })
+            .selectOption({ label: "Kelas 8A" });
+        await page
+            .getByLabel("Nama siswa")
+            .selectOption({ label: "Umar Faruq" });
+        await page.getByLabel("Password tanggal lahir siswa").fill("15032013");
+        await page.getByRole("button", { name: "Masuk", exact: true }).click();
+        await page.getByRole("link", { name: "Isi hari ini" }).click();
+        await expect(
+            page.getByRole("heading", {
+                name: "Isi jurnal harian",
+                exact: true,
+            }),
+        ).toBeVisible();
+        const answers = page
+            .locator(".answer-buttons")
+            .getByRole("button", { name: /^Belum/ });
+        for (let i = 0; i < (await answers.count()); i++) {
+            await answers.nth(i).click();
+            await expect(page.locator(".save-status")).toHaveText("Tersimpan");
+        }
+        await page.getByLabel("Testimoni wali").fill("");
+        await page.getByLabel("Saran", { exact: true }).fill("");
+        await page
+            .getByRole("button", { name: "Kirim laporan", exact: true })
+            .click();
+        const popup = page.getByRole("dialog", {
+            name: "Laporan belum bisa dikirim",
+        });
+        await expect(popup).toBeVisible();
+        await expect(
+            popup.getByText("Testimoni wali belum diisi."),
+        ).toBeVisible();
+        await expect(popup.getByText("Saran belum diisi.")).toBeVisible();
+        await expect(page).toHaveURL(/\/jurnal\/\d+$/);
+        await page.screenshot({
+            path: `../artifacts/pop-up-${info.project.name}.png`,
+        });
+        await popup.getByRole("button", { name: "Lengkapi isian" }).click();
+        await expect(page.getByLabel("Testimoni wali")).toBeFocused();
+        await page
+            .getByLabel("Testimoni wali")
+            .fill("Ananda didampingi belajar di rumah.");
+        await page
+            .getByLabel("Saran", { exact: true })
+            .fill("Terus dampingi dengan kegiatan teratur.");
+        await page
+            .getByRole("button", { name: "Kirim laporan", exact: true })
+            .click();
+        await expect(
+            page.getByRole("dialog", { name: "Laporan berhasil dikirim" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Kembali ke beranda" }).click();
+        await expect(page).toHaveURL(/\/beranda$/);
+        await expect(page.locator(".daily-hero")).toContainText("Lengkap");
+        await page.getByRole("link", { name: "Isi hari ini" }).click();
+        await expect(page.getByLabel("Testimoni wali")).toHaveValue(
+            "Ananda didampingi belajar di rumah.",
+        );
+        await expect(
+            page.getByText("Menunggu tinjauan", { exact: true }),
+        ).toBeVisible();
+        await page
+            .getByRole("button", { name: "Laporan terkirim", exact: true })
+            .click();
+        const successPopup = page.getByRole("dialog", {
+            name: "Laporan berhasil dikirim",
+        });
+        await expect(successPopup).toBeVisible();
+        await successPopup
+            .getByRole("button", { name: "Tutup", exact: true })
+            .click();
+        await expect(page).toHaveURL(/\/beranda$/);
+    } finally {
+        await restoreSchedule();
     }
-    await page.getByLabel("Testimoni wali").fill("");
-    await page.getByLabel("Saran", { exact: true }).fill("");
-    await page
-        .getByRole("button", { name: "Kirim laporan", exact: true })
-        .click();
-    const popup = page.getByRole("dialog", {
-        name: "Laporan belum bisa dikirim",
-    });
-    await expect(popup).toBeVisible();
-    await expect(popup.getByText("Testimoni wali belum diisi.")).toBeVisible();
-    await expect(popup.getByText("Saran belum diisi.")).toBeVisible();
-    await expect(page).toHaveURL(/\/jurnal\/\d+$/);
-    await page.screenshot({
-        path: `../artifacts/pop-up-${info.project.name}.png`,
-    });
-    await popup.getByRole("button", { name: "Lengkapi isian" }).click();
-    await expect(page.getByLabel("Testimoni wali")).toBeFocused();
-    await page
-        .getByLabel("Testimoni wali")
-        .fill("Ananda didampingi belajar di rumah.");
-    await page
-        .getByLabel("Saran", { exact: true })
-        .fill("Terus dampingi dengan kegiatan teratur.");
-    await page
-        .getByRole("button", { name: "Kirim laporan", exact: true })
-        .click();
-    await expect(
-        page.getByRole("dialog", { name: "Laporan berhasil dikirim" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Kembali ke beranda" }).click();
-    await expect(page).toHaveURL(/\/beranda$/);
-    await expect(page.locator(".daily-hero")).toContainText("Lengkap");
-    await page.getByRole("link", { name: "Isi hari ini" }).click();
-    await expect(page.getByLabel("Testimoni wali")).toHaveValue(
-        "Ananda didampingi belajar di rumah.",
-    );
-    await expect(
-        page.getByText("Menunggu tinjauan", { exact: true }),
-    ).toBeVisible();
-    await page
-        .getByRole("button", { name: "Laporan terkirim", exact: true })
-        .click();
-    const successPopup = page.getByRole("dialog", {
-        name: "Laporan berhasil dikirim",
-    });
-    await expect(successPopup).toBeVisible();
-    await successPopup
-        .getByRole("button", { name: "Tutup", exact: true })
-        .click();
-    await expect(page).toHaveURL(/\/beranda$/);
 });
 
 test("akses petugas terbuka setelah lima klik logo sekolah", async ({
@@ -285,7 +336,7 @@ test("admin mengganti logo dan akses lima klik tetap berfungsi", async ({
             /logo-sekolah/,
         );
         const guest = await publicContext.newPage();
-        await guest.goto("http://127.0.0.1:8000/masuk");
+        await guest.goto("http://127.0.0.1:8001/masuk");
         const logo = guest.getByRole("button", {
             name: "Logo sekolah",
             exact: true,
@@ -363,6 +414,74 @@ test("wali kelas membaca ringkasan per siswa dan rincian per tanggal", async ({
     await page.getByRole("button", { name: "Masuk", exact: true }).click();
     await expect(
         page.getByRole("heading", { name: "Ringkasan harian" }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("button", { name: "Mingguan", exact: true }),
+    ).toBeVisible();
+    for (const [label, range, title] of [
+        ["Mingguan", "weekly", "Ringkasan mingguan"],
+        ["Bulanan", "monthly", "Ringkasan bulanan"],
+    ]) {
+        await page.getByRole("button", { name: label, exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(`[?&]range=${range}(?:&|$)`));
+        await expect(
+            page.getByRole("heading", { name: title, exact: true }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole("button", { name: label, exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await expect(
+            page.locator(".chart-card .section-heading > span"),
+        ).toHaveText(/\d+ jurnal · \d+ siswa/);
+    }
+    const dateFilter = page.getByLabel("Tanggal acuan", { exact: true });
+    await expect(dateFilter).toBeVisible();
+    const currentDate = await dateFilter.inputValue();
+    const previousWeekDate = new Date(`${currentDate}T12:00:00Z`);
+    previousWeekDate.setUTCDate(previousWeekDate.getUTCDate() - 7);
+    const previousMonthDate = new Date(`${currentDate}T12:00:00Z`);
+    previousMonthDate.setUTCDate(15);
+    previousMonthDate.setUTCMonth(previousMonthDate.getUTCMonth() - 1);
+    for (const [label, range, date] of [
+        ["Mingguan", "weekly", previousWeekDate.toISOString().slice(0, 10)],
+        ["Bulanan", "monthly", previousMonthDate.toISOString().slice(0, 10)],
+    ]) {
+        await page.getByRole("button", { name: label, exact: true }).click();
+        await dateFilter.fill(date);
+        await page
+            .getByRole("button", { name: "Tampilkan", exact: true })
+            .click();
+        await expect(page).toHaveURL(new RegExp(`[?&]date=${date}(?:&|$)`));
+        await expect(
+            page.getByRole("button", { name: label, exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await page.reload();
+        await expect(dateFilter).toHaveValue(date);
+        expect(new URL(page.url()).searchParams.get("range")).toBe(range);
+    }
+    await page.screenshot({
+        path: `../artifacts/staff-history-summary-${info.project.name}.png`,
+        fullPage: true,
+    });
+    await page.getByRole("button", { name: "Hari ini", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]date=${currentDate}(?:&|$)`));
+    await expect(dateFilter).toHaveValue(currentDate);
+    await page.reload();
+    await expect(
+        page.getByRole("heading", { name: "Ringkasan bulanan", exact: true }),
+    ).toBeVisible();
+    await page.screenshot({
+        path: `../artifacts/staff-monthly-summary-${info.project.name}.png`,
+        fullPage: true,
+    });
+    expect(
+        await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+    ).toBe(true);
+    await page.getByRole("button", { name: "Harian", exact: true }).click();
+    await expect(
+        page.getByRole("heading", { name: "Ringkasan harian", exact: true }),
     ).toBeVisible();
     await page.goto("/laporan");
     await expect(

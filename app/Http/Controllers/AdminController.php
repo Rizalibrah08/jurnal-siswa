@@ -12,6 +12,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Services\JournalService;
 use App\Services\StudentService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -30,7 +31,10 @@ class AdminController extends Controller
             'students' => Student::with('schoolClass', 'halaqah')->orderBy('name')->get()->map(fn ($s) => [...$s->toArray(), 'birth_date' => $s->birth_date->toDateString()]),
             'staff' => User::whereJsonDoesntContain('roles', 'wali')->get(['id', 'name', 'username', 'roles', 'active', 'must_change_password']),
             'classes' => SchoolClass::with('teacher')->orderBy('name')->get(), 'halaqahs' => Halaqah::with('musyrif')->orderBy('name')->get(),
-            'periods' => Period::with('activities', 'enrollments.student')->orderByDesc('start_date')->get()->map(fn ($p) => [...$p->toArray(), 'start_date' => $p->start_date->toDateString(), 'end_date' => $p->end_date->toDateString(), 'started' => $p->isStarted()]),
+            'periods' => Period::with('activities', 'enrollments.student')->orderByDesc('start_date')->get()->map(fn ($p) => [
+                ...$p->toArray(), 'start_date' => $p->start_date->toDateString(), 'end_date' => $p->end_date->toDateString(), 'started' => $p->isStarted(),
+                'activities' => $p->activities->map(fn (Activity $activity) => [...$activity->toArray(), 'opens_at' => $activity->openingActivityFor($p)?->opens_at, 'follows_prayer' => $activity->followedPrayer()]),
+            ]),
             'audits' => Audit::with('user:id,name')->latest()->limit(100)->get(),
         ]);
     }
@@ -133,7 +137,7 @@ class AdminController extends Controller
         $pos = 0;
         foreach ($groups as $category => $names) {
             foreach ($names as $name) {
-                Activity::create(['period_id' => $period->id, 'name' => $name, 'category' => $category, 'weekdays' => [1, 2, 3, 4, 5, 6, 7], 'position' => $pos++]);
+                Activity::create(['period_id' => $period->id, 'name' => $name, 'category' => $category, 'weekdays' => [1, 2, 3, 4, 5, 6, 7], 'opens_at' => $category === 'Shalat' ? (Activity::DEFAULT_OPENING_TIMES[$name] ?? null) : null, 'position' => $pos++]);
             }
         }
         foreach (['Shaum Senin' => 1, 'Shaum Kamis' => 4] as $name => $day) {
@@ -179,6 +183,23 @@ class AdminController extends Controller
         Audit::record('Ubah kegiatan', 'kegiatan:'.$activity->id, $data);
 
         return back()->with('success', 'Kegiatan diperbarui.');
+    }
+
+    public function activityTime(Request $request, Period $period, Activity $activity): RedirectResponse
+    {
+        abort_unless($activity->period_id === $period->id, 404);
+        if ($activity->followedPrayer() !== null) {
+            throw ValidationException::withMessages(['opens_at' => 'Jam kegiatan ini mengikuti salat '.$activity->followedPrayer().'. Ubah jam pada salat tersebut.']);
+        }
+        $data = $request->validate(['opens_at' => 'present|nullable|date_format:H:i']);
+        DB::transaction(function () use ($activity, $data) {
+            $activity = Activity::lockForUpdate()->findOrFail($activity->id);
+            $before = $activity->opens_at;
+            $activity->update($data);
+            Audit::record('Ubah jam kegiatan', 'kegiatan:'.$activity->id, ['before' => $before, 'after' => $activity->opens_at]);
+        });
+
+        return back()->with('success', 'Jam buka pengisian diperbarui.');
     }
 
     public function enroll(Request $request, Period $period)

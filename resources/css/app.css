@@ -307,6 +307,26 @@ input[type="file"] {
 .alert code {
     user-select: all;
 }
+.journal-reminder {
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+}
+.journal-reminder > .text-link {
+    flex-shrink: 0;
+    min-height: 44px;
+    white-space: nowrap;
+}
+@media (max-width: 767px) {
+    .journal-reminder {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+    .journal-reminder > .text-link {
+        align-self: flex-end;
+    }
+}
 .empty {
     text-align: center;
     padding: 45px 15px;
@@ -978,6 +998,21 @@ td small {
 .journal-register-date {
     grid-column: 1 / -1;
 }
+.journal-list-progress {
+    max-width: 280px;
+    margin-top: 12px;
+}
+.journal-list-progress-caption {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 12px;
+}
+.journal-list-progress .progress-track {
+    height: 6px;
+}
 .journal-register .journal-day h2 {
     font-size: 16px;
     line-height: 1.5;
@@ -1049,8 +1084,11 @@ td small {
     outline: 2px solid var(--green);
     outline-offset: -4px;
 }
-.report-register .report-day h2 {
+.report-register-date {
     grid-column: 1 / -1;
+    min-width: 0;
+}
+.report-register .report-day h2 {
     font-size: 16px;
     line-height: 1.5;
 }
@@ -1074,13 +1112,12 @@ td small {
     .report-register .journal-register-heading,
     .report-register .report-day {
         display: grid;
-        grid-template-columns: minmax(220px, 1.3fr) minmax(150px, 0.9fr) minmax(
-                180px,
-                1.1fr
-            ) 140px;
+        grid-template-columns:
+            minmax(220px, 1.3fr) minmax(150px, 0.9fr) minmax(180px, 1.1fr)
+            140px;
         gap: 24px;
     }
-    .report-register .report-day h2,
+    .report-register-date,
     .report-register-action {
         grid-column: auto;
     }
@@ -1145,6 +1182,17 @@ td small {
 }
 .activity-row > span {
     font-size: 13px;
+}
+.activity-opening {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 11px;
+    margin-top: 4px;
+}
+.activity-opening svg {
+    flex-shrink: 0;
 }
 .answer-buttons {
     display: flex;

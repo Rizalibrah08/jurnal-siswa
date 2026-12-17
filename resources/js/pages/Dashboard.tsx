@@ -1,4 +1,5 @@
-import { Link, router, usePage } from "@inertiajs/react";
+import { Link, router, usePage, usePoll } from "@inertiajs/react";
+import { useEffect, useState } from "react";
 import {
     ArrowRight,
     CalendarDays,
@@ -11,14 +12,75 @@ import {
 import { Badge, Layout, PageHeading, Empty } from "../components/UI";
 import type { ReportProps, Shared } from "../types";
 
-export default function Dashboard({ journals, student }: ReportProps) {
+const summaryRanges = {
+    daily: "Harian",
+    weekly: "Mingguan",
+    monthly: "Bulanan",
+};
+const summaryRefreshProps = [
+    "dashboard_summary",
+    "journals",
+    "today",
+    "today_label",
+];
+
+export default function Dashboard({
+    journals,
+    student,
+    dashboard_summary,
+}: ReportProps) {
     const { auth, today, today_label } = usePage<Shared>().props;
     const daily = journals.filter((j) => j.date === today);
-    const complete = daily.filter((j) => j.complete).length;
-    const sent = daily.filter((j) => j.status !== "draft").length;
-    const percentage = daily.length
-        ? Math.round((complete / daily.length) * 100)
-        : 0;
+    const range = dashboard_summary?.range ?? "daily";
+    const [selectedRange, setSelectedRange] = useState(range);
+    useEffect(() => setSelectedRange(range), [range]);
+    const anchorDate = dashboard_summary?.anchor_date ?? today;
+    const [selectedDate, setSelectedDate] = useState(anchorDate);
+    useEffect(() => setSelectedDate(anchorDate), [anchorDate]);
+    const canRefreshSummary =
+        auth.role !== "wali" &&
+        selectedRange === range &&
+        selectedDate === anchorDate;
+    usePoll(
+        5000,
+        () => ({
+            only: summaryRefreshProps,
+            onBefore: () => canRefreshSummary,
+        }),
+        { autoStart: auth.role !== "wali" },
+    );
+    useEffect(() => {
+        if (auth.role === "wali") return;
+        function refreshOnFocus() {
+            if (document.visibilityState === "visible" && canRefreshSummary) {
+                router.reload({ only: summaryRefreshProps });
+            }
+        }
+        window.addEventListener("focus", refreshOnFocus);
+        document.addEventListener("visibilitychange", refreshOnFocus);
+        return () => {
+            window.removeEventListener("focus", refreshOnFocus);
+            document.removeEventListener("visibilitychange", refreshOnFocus);
+        };
+    }, [auth.role, canRefreshSummary]);
+    function showSummary(nextRange = selectedRange, date = selectedDate) {
+        if (!date || date > today) return;
+        setSelectedRange(nextRange);
+        router.get(
+            "/beranda",
+            { range: nextRange, date },
+            { preserveState: true, preserveScroll: true },
+        );
+    }
+    const total = dashboard_summary?.total ?? daily.length;
+    const complete =
+        dashboard_summary?.complete ?? daily.filter((j) => j.complete).length;
+    const sent =
+        dashboard_summary?.sent ??
+        daily.filter((j) => j.status !== "draft").length;
+    const students = dashboard_summary?.students ?? daily.length;
+    const unit = range === "daily" ? "siswa" : "jurnal";
+    const percentage = total ? Math.round((complete / total) * 100) : 0;
     const current = daily.find((j) => j.student_id === student?.id);
     const recent = journals.filter(
         (j) => j.date < today && !j.complete && j.student_id === student?.id,
@@ -87,7 +149,7 @@ export default function Dashboard({ journals, student }: ReportProps) {
                     </Link>
                 </div>
                 {recent && (
-                    <div className="alert amber">
+                    <div className="alert amber journal-reminder">
                         <div>
                             <strong>Jurnal sebelumnya belum lengkap</strong>
                             <p>
@@ -148,7 +210,7 @@ export default function Dashboard({ journals, student }: ReportProps) {
     return (
         <Layout title="Dashboard">
             <PageHeading
-                title="Ringkasan harian"
+                title={`Ringkasan ${summaryRanges[range].toLowerCase()}`}
                 description={
                     auth.role === "admin"
                         ? "Pantau kegiatan santri dan kelola pendampingan dari satu tempat."
@@ -157,9 +219,70 @@ export default function Dashboard({ journals, student }: ReportProps) {
             >
                 <span className="date-chip">
                     <CalendarDays size={15} />
-                    {today_label}
+                    {dashboard_summary?.date_label ?? today_label}
                 </span>
             </PageHeading>
+            <div
+                className="period-tabs"
+                role="group"
+                aria-label="Rentang ringkasan"
+            >
+                {Object.entries(summaryRanges).map(([value, label]) => (
+                    <button
+                        key={value}
+                        type="button"
+                        aria-pressed={selectedRange === value}
+                        className={selectedRange === value ? "active" : ""}
+                        disabled={!selectedDate || selectedDate > today}
+                        onClick={() => showSummary(value as typeof range)}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+            <section className="card filter-card">
+                <form
+                    className="flex flex-wrap items-end gap-3"
+                    aria-label="Filter tanggal ringkasan"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        showSummary();
+                    }}
+                >
+                    <label className="grow min-w-0 sm:max-w-xs">
+                        <span className="block text-sm mb-2">
+                            Tanggal acuan
+                        </span>
+                        <input
+                            type="date"
+                            required
+                            max={today}
+                            value={selectedDate}
+                            onChange={(event) =>
+                                setSelectedDate(event.target.value)
+                            }
+                        />
+                    </label>
+                    <button type="submit" className="button">
+                        Tampilkan
+                    </button>
+                    <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => {
+                            setSelectedDate(today);
+                            showSummary(selectedRange, today);
+                        }}
+                    >
+                        Hari ini
+                    </button>
+                </form>
+                <p className="muted text-sm mt-3">
+                    Pilih tanggal dalam minggu atau bulan yang ingin dilihat.
+                    Rentang berjalan dihitung sampai hari ini. Ringkasan
+                    diperbarui otomatis setelah filter diterapkan.
+                </p>
+            </section>
             {auth.role === "admin" && (
                 <div className="admin-shortcuts">
                     {[
@@ -207,8 +330,17 @@ export default function Dashboard({ journals, student }: ReportProps) {
                 <section className="card chart-card">
                     <div className="section-heading">
                         <h2>Kelengkapan jurnal</h2>
-                        <span className="muted">{daily.length} siswa</span>
+                        <span className="muted text-right">
+                            {range === "daily"
+                                ? `${students} siswa`
+                                : `${total} jurnal · ${students} siswa`}
+                        </span>
                     </div>
+                    {total === 0 && (
+                        <p className="muted text-sm">
+                            Belum ada jurnal pada rentang tanggal ini.
+                        </p>
+                    )}
                     <div
                         className="donut"
                         style={{
@@ -235,7 +367,7 @@ export default function Dashboard({ journals, student }: ReportProps) {
                                 <i className="dot amber-dot" />
                                 Tidak lengkap
                             </span>
-                            <strong>{daily.length - complete}</strong>
+                            <strong>{total - complete}</strong>
                         </p>
                     </div>
                 </section>
@@ -244,22 +376,27 @@ export default function Dashboard({ journals, student }: ReportProps) {
                         <h2>Laporan terkirim</h2>
                         <div className="big-stat">
                             <strong>{sent}</strong>
-                            <span>dari {daily.length} siswa</span>
+                            <span>
+                                dari {total} {unit}
+                            </span>
                         </div>
                         <div className="progress-track">
                             <span
                                 style={{
-                                    width: `${daily.length ? (sent / daily.length) * 100 : 0}%`,
+                                    width: `${total ? (sent / total) * 100 : 0}%`,
                                 }}
                             />
                         </div>
                         <p className="muted text-sm mt-5">
-                            {daily.length - sent} siswa belum mengirim
+                            {total - sent}{" "}
+                            {range === "daily"
+                                ? "siswa belum mengirim"
+                                : "jurnal belum dikirim"}
                         </p>
                     </section>
                     <section className="attention-card">
                         <span>Perlu perhatian</span>
-                        <h2>{daily.length - complete} jurnal tidak lengkap</h2>
+                        <h2>{total - complete} jurnal tidak lengkap</h2>
                         <p>Termasuk siswa yang belum mengisi jurnal.</p>
                     </section>
                     <Link className="button justify-between" href="/laporan">
@@ -267,8 +404,10 @@ export default function Dashboard({ journals, student }: ReportProps) {
                         <ArrowRight size={18} />
                     </Link>
                     <p className="muted text-sm">
-                        Ringkasan untuk hari ini. Jurnal terkunci pukul 23.59
-                        WIB.
+                        Ringkasan sesuai rentang tanggal terpilih.{" "}
+                        {range !== "daily" &&
+                            "Setiap jurnal harian dihitung satu kali. "}
+                        Jurnal terkunci setiap hari pukul 23.59 WIB.
                     </p>
                 </div>
             </div>
@@ -312,8 +451,7 @@ export default function Dashboard({ journals, student }: ReportProps) {
                     </div>
                 ) : (
                     <Empty title="Belum ada jurnal">
-                        Tambahkan peserta pada periode untuk mulai mencatat
-                        kegiatan.
+                        Tidak ada jurnal pada rentang tanggal yang dipilih.
                     </Empty>
                 )}
             </section>

@@ -25,6 +25,7 @@ Route::middleware(['auth', 'ready'])->group(function () {
     Route::get('/laporan', [JournalController::class, 'index']);
     Route::get('/laporan/{journal}', [JournalController::class, 'report']);
     Route::get('/jurnal/{journal}', [JournalController::class, 'show']);
+    Route::get('/jurnal/{journal}/jadwal', [JournalController::class, 'availability']);
     Route::patch('/jurnal/{journal}', [JournalController::class, 'save']);
     Route::post('/jurnal/{journal}/kirim', [JournalController::class, 'send']);
     Route::post('/jurnal/{journal}/foto', [JournalController::class, 'photo']);
@@ -53,6 +54,7 @@ Route::middleware(['auth', 'ready'])->group(function () {
         Route::post('/periode/{period}/kegiatan', [AdminController::class, 'activity']);
         Route::delete('/periode/{period}/kegiatan/{activity}', [AdminController::class, 'removeActivity']);
         Route::put('/periode/{period}/kegiatan/{activity}', [AdminController::class, 'updateActivity']);
+        Route::put('/periode/{period}/kegiatan/{activity}/jam', [AdminController::class, 'activityTime']);
         Route::post('/periode/{period}/peserta', [AdminController::class, 'enroll']);
         Route::post('/peserta/{enrollment}/keluar', [AdminController::class, 'leave']);
         Route::post('/impor', [AdminController::class, 'import']);

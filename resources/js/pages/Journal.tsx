@@ -14,7 +14,7 @@ import {
     ShieldCheck,
 } from "lucide-react";
 import { Badge, Field, Layout, Modal, PageHeading } from "../components/UI";
-import type { Journal as JournalData, Shared } from "../types";
+import type { Activity, Journal as JournalData, Shared } from "../types";
 
 type Changes = {
     answers?: Record<string, boolean>;
@@ -29,6 +29,9 @@ export default function Journal({
     const { auth } = usePage<Shared>().props;
     const wali = auth.role === "wali";
     const [journal, setJournal] = useState(initial);
+    const [activitySchedule, setActivitySchedule] = useState(
+        initial.activities,
+    );
     const journalRef = useRef(initial);
     const [answers, setAnswers] = useState(initial.answers ?? {});
     const [testimony, setTestimony] = useState(initial.testimony ?? "");
@@ -52,6 +55,7 @@ export default function Journal({
     useEffect(() => {
         journalRef.current = initial;
         setJournal(initial);
+        setActivitySchedule(initial.activities);
         setAnswers(initial.answers ?? {});
         setTestimony(initial.testimony ?? "");
         setSuggestion(initial.suggestion ?? "");
@@ -62,7 +66,42 @@ export default function Journal({
     function accept(data: JournalData) {
         journalRef.current = data;
         setJournal(data);
+        setActivitySchedule(data.activities);
     }
+    useEffect(() => {
+        if (!wali || !journal.editable) return;
+        const controller = new AbortController();
+        let loading = false;
+        async function refreshSchedule() {
+            if (document.visibilityState === "hidden" || loading) return;
+            loading = true;
+            try {
+                const response = await fetch(`/jurnal/${initial.id}/jadwal`, {
+                    headers: { Accept: "application/json" },
+                    signal: controller.signal,
+                    cache: "no-store",
+                });
+                if (response.ok && !response.redirected) {
+                    const data = (await response.json()) as {
+                        activities: Activity[];
+                    };
+                    if (!controller.signal.aborted)
+                        setActivitySchedule(data.activities);
+                }
+            } catch {
+                // Keep the last server-confirmed schedule when disconnected.
+            } finally {
+                loading = false;
+            }
+        }
+        const timer = setInterval(() => void refreshSchedule(), 15000);
+        document.addEventListener("visibilitychange", refreshSchedule);
+        return () => {
+            clearInterval(timer);
+            controller.abort();
+            document.removeEventListener("visibilitychange", refreshSchedule);
+        };
+    }, [initial.id, wali, journal.editable]);
     async function request(
         url: string,
         method: string,
@@ -240,6 +279,9 @@ export default function Journal({
         }
     }
     const groups = [...new Set(journal.activities.map((a) => a.category))];
+    const scheduleById = Object.fromEntries(
+        activitySchedule.map((activity) => [activity.id, activity]),
+    );
     const answered = journal.activities.filter((a) =>
         Object.hasOwn(answers, a.id),
     ).length;
@@ -452,6 +494,15 @@ export default function Journal({
                                 }}
                             />
                         </div>
+                        {activitySchedule.some(
+                            (activity) => activity.opens_at,
+                        ) && (
+                            <p className="muted text-sm mt-3 mb-4">
+                                Kegiatan dibuka bertahap sesuai jam WIB yang
+                                diatur sekolah. Pilihan jawaban akan aktif
+                                setelah waktunya tiba.
+                            </p>
+                        )}
                         {groups.map((group, groupIndex) => (
                             <div className="activity-group" key={group}>
                                 <h3>
@@ -470,15 +521,75 @@ export default function Journal({
                                             className="activity-row"
                                             key={a.id}
                                         >
-                                            <span>{a.name}</span>
+                                            <span>
+                                                {a.name}
+                                                {(scheduleById[a.id]
+                                                    ?.opens_at ||
+                                                    scheduleById[a.id]
+                                                        ?.follows_prayer) && (
+                                                    <small
+                                                        className="activity-opening"
+                                                        id={`activity-opening-${a.id}`}
+                                                    >
+                                                        {scheduleById[a.id]
+                                                            ?.available ===
+                                                        false ? (
+                                                            <LockKeyhole
+                                                                size={13}
+                                                                aria-hidden="true"
+                                                            />
+                                                        ) : null}
+                                                        {scheduleById[a.id]
+                                                            ?.opens_at ? (
+                                                            <>
+                                                                {scheduleById[
+                                                                    a.id
+                                                                ]?.available ===
+                                                                false
+                                                                    ? "Belum dapat diisi · Mulai "
+                                                                    : "Dibuka mulai "}
+                                                                {
+                                                                    scheduleById[
+                                                                        a.id
+                                                                    ].opens_at
+                                                                }{" "}
+                                                                WIB
+                                                                {scheduleById[
+                                                                    a.id
+                                                                ]
+                                                                    ?.follows_prayer &&
+                                                                    ` · Mengikuti ${scheduleById[a.id].follows_prayer}`}
+                                                            </>
+                                                        ) : scheduleById[a.id]
+                                                              ?.available ===
+                                                          false ? (
+                                                            `Menunggu pengaturan ${scheduleById[a.id].follows_prayer}`
+                                                        ) : (
+                                                            `Mengikuti ${scheduleById[a.id].follows_prayer} · Tanpa batas jam buka`
+                                                        )}
+                                                    </small>
+                                                )}
+                                            </span>
                                             <div
                                                 className="answer-buttons"
                                                 role="group"
                                                 aria-label={a.name}
+                                                aria-describedby={
+                                                    scheduleById[a.id]
+                                                        ?.opens_at ||
+                                                    scheduleById[a.id]
+                                                        ?.follows_prayer
+                                                        ? `activity-opening-${a.id}`
+                                                        : undefined
+                                                }
                                             >
                                                 <button
                                                     disabled={
-                                                        disabled || sending
+                                                        disabled ||
+                                                        sending ||
+                                                        scheduleById[a.id]
+                                                            ?.available ===
+                                                            false
                                                     }
                                                     className={
                                                         answers[a.id] === true
@@ -502,7 +613,11 @@ export default function Journal({
                                                 </button>
                                                 <button
                                                     disabled={
-                                                        disabled || sending
+                                                        disabled ||
+                                                        sending ||
+                                                        scheduleById[a.id]
+                                                            ?.available ===
+                                                            false
                                                     }
                                                     className={
                                                         answers[a.id] === false

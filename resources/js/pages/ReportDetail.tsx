@@ -1,4 +1,5 @@
-import { Link, useForm, usePage } from "@inertiajs/react";
+import { Link, router, useForm, usePage, usePoll } from "@inertiajs/react";
+import { useEffect } from "react";
 import { ArrowLeft, Download, PencilLine } from "lucide-react";
 import {
     Badge,
@@ -18,6 +19,28 @@ export default function ReportDetail({ journal }: { journal: Journal }) {
         version: journal.version,
     });
     const reopen = useForm({ until: "", reason: "" });
+    function canRefresh() {
+        return (
+            !review.isDirty &&
+            !reopen.isDirty &&
+            !review.processing &&
+            !reopen.processing
+        );
+    }
+    usePoll(5000, () => ({ only: ["journal"], onBefore: canRefresh }));
+    useEffect(() => {
+        function refreshOnFocus() {
+            if (document.visibilityState === "visible" && canRefresh()) {
+                router.reload({ only: ["journal"] });
+            }
+        }
+        window.addEventListener("focus", refreshOnFocus);
+        document.addEventListener("visibilitychange", refreshOnFocus);
+        return () => {
+            window.removeEventListener("focus", refreshOnFocus);
+            document.removeEventListener("visibilitychange", refreshOnFocus);
+        };
+    }, [review.isDirty, reopen.isDirty, review.processing, reopen.processing]);
     return (
         <Layout title="Hasil laporan harian">
             <Link
@@ -59,6 +82,10 @@ export default function ReportDetail({ journal }: { journal: Journal }) {
                     {journal.label}
                 </Badge>
             </div>
+            <p className="muted text-sm mb-6">
+                Jawaban wali diperbarui otomatis. Pembaruan dijeda selama
+                mengisi tinjauan atau alasan pembukaan jurnal.
+            </p>
             {journal.status === "draft" && (
                 <div className="alert amber">
                     <p>

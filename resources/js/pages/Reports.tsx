@@ -7,11 +7,11 @@ import {
     FolderArchive,
 } from "lucide-react";
 import { Badge, Empty, Layout, PageHeading } from "../components/UI";
+import JournalProgress from "../components/JournalProgress";
 import type { ReportProps, Shared } from "../types";
 
 export default function Reports({
     journals,
-    periods,
     classes,
     halaqahs,
     filters,
@@ -66,23 +66,6 @@ export default function Reports({
             </PageHeading>
             <section className="card filter-card">
                 <div className="filters">
-                    <label>
-                        <span>Periode</span>
-                        <select
-                            aria-label="Filter periode"
-                            value={filters.period_id ?? ""}
-                            onChange={(e) =>
-                                filter("period_id", e.target.value)
-                            }
-                        >
-                            <option value="">Semua periode</option>
-                            {periods.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                    {p.name}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
                     {!wali && (
                         <>
                             <label>
@@ -275,7 +258,12 @@ export default function Reports({
                                             className="report-day"
                                             href={`/laporan/${journal.id}`}
                                         >
-                                            <h2>{journal.date_label}</h2>
+                                            <div className="report-register-date">
+                                                <h2>{journal.date_label}</h2>
+                                                <JournalProgress
+                                                    journal={journal}
+                                                />
+                                            </div>
                                             <div className="report-register-field">
                                                 <span className="report-register-field-label">
                                                     Kelengkapan isian
@@ -347,7 +335,12 @@ export default function Reports({
                                                         {journal.student.nis}
                                                     </small>
                                                 </td>
-                                                <td>{journal.date_label}</td>
+                                                <td>
+                                                    {journal.date_label}
+                                                    <JournalProgress
+                                                        journal={journal}
+                                                    />
+                                                </td>
                                                 <td>
                                                     {
                                                         journal.placement

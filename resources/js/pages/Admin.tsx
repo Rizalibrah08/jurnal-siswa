@@ -9,6 +9,7 @@ import {
     X,
     UsersRound,
     CalendarDays,
+    Clock3,
     LockKeyhole,
     KeyRound,
     Trash2,
@@ -766,6 +767,7 @@ function PeriodCard({
     const [editingActivity, setEditingActivity] = useState<
         Activity | undefined
     >();
+    const [schedulingActivity, setSchedulingActivity] = useState<Activity>();
     const enroll = useForm({
         mode: "all",
         class_id: "",
@@ -985,7 +987,24 @@ function PeriodCard({
                                                   )
                                                   .join(", ")}
                                     </small>
+                                    <small>
+                                        {a.follows_prayer &&
+                                            `Mengikuti jam ${a.follows_prayer} · `}
+                                        {a.opens_at
+                                            ? `Bisa diisi mulai ${a.opens_at} WIB`
+                                            : "Tanpa batas jam buka"}
+                                    </small>
                                 </span>
+                                {!a.follows_prayer && (
+                                    <button
+                                        className="icon-button"
+                                        aria-label={`Atur jam ${a.name}`}
+                                        title="Atur jam buka pengisian"
+                                        onClick={() => setSchedulingActivity(a)}
+                                    >
+                                        <Clock3 size={17} />
+                                    </button>
+                                )}
                                 {!period.started && (
                                     <button
                                         className="icon-button"
@@ -1015,6 +1034,23 @@ function PeriodCard({
                             </div>
                         ))}
                     </div>
+                    <p className="muted text-sm mt-3">
+                        Jam buka memakai WIB dan dapat diubah meskipun periode
+                        sudah dimulai. Jawaban yang sudah tersimpan tetap
+                        dipertahankan.
+                    </p>
+                    {schedulingActivity && (
+                        <Modal
+                            title={`Jam buka ${schedulingActivity.name}`}
+                            onClose={() => setSchedulingActivity(undefined)}
+                        >
+                            <ActivityTimeForm
+                                period={period}
+                                activity={schedulingActivity}
+                                onDone={() => setSchedulingActivity(undefined)}
+                            />
+                        </Modal>
+                    )}
                     {!period.started && (
                         <button
                             className="button secondary compact mt-5"
@@ -1081,6 +1117,57 @@ function PeriodCard({
                 </form>
             )}
         </section>
+    );
+}
+function ActivityTimeForm({
+    period,
+    activity,
+    onDone,
+}: {
+    period: Period;
+    activity: Activity;
+    onDone: () => void;
+}) {
+    const form = useForm({ opens_at: activity.opens_at ?? "" });
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.put(
+                    `/admin/periode/${period.id}/kegiatan/${activity.id}/jam`,
+                    { preserveScroll: true, onSuccess: onDone },
+                );
+            }}
+        >
+            <FormErrors errors={form.errors} />
+            <Field
+                label="Jam mulai pengisian (WIB)"
+                hint="Kosongkan untuk mengizinkan pengisian sejak awal hari."
+            >
+                <input
+                    type="time"
+                    value={form.data.opens_at}
+                    onChange={(event) =>
+                        form.setData("opens_at", event.target.value)
+                    }
+                />
+            </Field>
+            <p className="muted text-sm mb-5">
+                Sebelum jam ini, kedua pilihan jawaban dikunci. Setelah terbuka,
+                kegiatan tetap bisa diisi hingga tenggat jurnal.
+            </p>
+            <div className="flex flex-wrap gap-3">
+                <Submit processing={form.processing}>Simpan jam buka</Submit>
+                <button
+                    type="button"
+                    className="button secondary"
+                    disabled={form.processing}
+                    onClick={() => form.setData("opens_at", "")}
+                >
+                    Tanpa batas jam
+                </button>
+            </div>
+        </form>
     );
 }
 function ActivityForm({

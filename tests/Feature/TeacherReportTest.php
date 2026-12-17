@@ -48,4 +48,29 @@ class TeacherReportTest extends TestCase
             ->has('teacher_summary.students', 0)->where('summary.total', 0));
         $this->get('/laporan/'.$journal->id)->assertForbidden();
     }
+
+    public function test_musyrif_and_teacher_read_the_latest_saved_answers_even_before_submission(): void
+    {
+        $journal = Journal::whereDate('date', today())->whereHas('student', fn ($query) => $query->where('name', 'Ali Zulfikar'))->firstOrFail();
+        $subuh = $journal->activities()->firstWhere('name', 'Subuh');
+        $dhuha = $journal->activities()->firstWhere('name', 'Dhuha');
+        $unanswered = $journal->activities()->firstWhere('name', 'Asar');
+        $this->actingAs($journal->student->user)->withSession(['role' => 'wali'])
+            ->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'answers' => [$subuh->id => true, $dhuha->id => false]])
+            ->assertOk()->assertJsonPath('answers.'.$subuh->id, true)->assertJsonPath('answers.'.$dhuha->id, false);
+        foreach (['ridwan' => 'musyrif', 'nuraini' => 'wali_kelas'] as $username => $role) {
+            $this->actingAs(User::where('username', $username)->firstOrFail())->withSession(['role' => $role])
+                ->get('/laporan/'.$journal->id)->assertOk()->assertInertia(fn ($page) => $page
+                ->component('ReportDetail')->where('journal.answers.'.$subuh->id, true)
+                ->where('journal.answers.'.$dhuha->id, false)->missing('journal.answers.'.$unanswered->id)
+                ->where('journal.status', 'draft'));
+        }
+        $this->actingAs($journal->student->user)->withSession(['role' => 'wali'])
+            ->patchJson('/jurnal/'.$journal->id, ['version' => 1, 'answers' => [$subuh->id => false]])->assertOk();
+        foreach (['ridwan' => 'musyrif', 'nuraini' => 'wali_kelas'] as $username => $role) {
+            $this->actingAs(User::where('username', $username)->firstOrFail())->withSession(['role' => $role])
+                ->get('/laporan/'.$journal->id)->assertOk()->assertInertia(fn ($page) => $page
+                ->where('journal.answers.'.$subuh->id, false)->where('journal.version', 2));
+        }
+    }
 }

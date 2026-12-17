@@ -75,6 +75,7 @@ class JournalRulesTest extends TestCase
 
     public function test_completed_answers_still_explain_missing_daily_testimony_and_suggestion(): void
     {
+        $this->travelTo(now()->setTime(20, 0));
         $journal = Journal::whereDate('date', today())->firstOrFail();
         $journal->update(['answers' => $journal->activities()->mapWithKeys(fn ($activity) => [$activity->id => false])->all()]);
         $this->actingAs($journal->student->user)
