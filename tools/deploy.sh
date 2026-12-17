@@ -15,8 +15,9 @@ root="${root%/}"
 runtime="${5:-native}"
 if [[ "$runtime" == docker ]]; then
     compose=(docker compose --env-file "$root/shared/.env" -f "$root/runtime/compose.yaml")
-    php() { "${compose[@]}" exec -T --user "$(id -u):$(id -g)" -w "$PWD" app php "$@"; }
-    composer() { "${compose[@]}" exec -T --user "$(id -u):$(id -g)" -w "$PWD" app composer "$@"; }
+    # Docker must not consume the remaining deployment script from SSH stdin.
+    php() { "${compose[@]}" exec -T --interactive=false --user "$(id -u):$(id -g)" -w "$PWD" app php "$@" < /dev/null; }
+    composer() { "${compose[@]}" exec -T --interactive=false --user "$(id -u):$(id -g)" -w "$PWD" app composer "$@" < /dev/null; }
 elif [[ "$runtime" != native ]]; then
     echo 'Unsupported deployment runtime.' >&2
     exit 1
@@ -88,7 +89,7 @@ switched=true
 # Restart long-running queue workers if used; the application itself uses PHP-FPM.
 php artisan queue:restart --no-interaction
 if [[ "$runtime" == docker ]]; then
-    "${compose[@]}" --profile scheduler up -d scheduler
+    "${compose[@]}" --profile scheduler up -d scheduler < /dev/null
 fi
 curl --fail --silent --show-error --output /dev/null \
     --proto '=https' --connect-timeout 10 --max-time 20 \

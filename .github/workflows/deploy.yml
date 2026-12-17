@@ -158,3 +158,6 @@ jobs:
           scp "${ssh_options[@]}" -P "$VPS_PORT" release.tar.gz "$VPS_USER@$VPS_HOST:$remote_archive"
           printf -v remote_command 'bash -s -- %q %q %q %q %q' "$DEPLOY_PATH" "$release_id" "$remote_archive" "$HEALTHCHECK_URL" "${DEPLOY_RUNTIME:-native}"
           ssh "${ssh_options[@]}" -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" "$remote_command" < tools/deploy.sh
+          printf -v verify_command 'test "$(readlink %q/current)" = %q' "$DEPLOY_PATH" "$DEPLOY_PATH/releases/$release_id"
+          ssh "${ssh_options[@]}" -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" "$verify_command" < /dev/null
+          curl --fail --silent --show-error --output /dev/null --proto '=https' --connect-timeout 10 --max-time 30 "$HEALTHCHECK_URL"
