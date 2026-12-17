@@ -91,7 +91,7 @@ Pemeriksaan mencakup akses antar keluarga/kelas/halaqoh, versi tab lama, batas w
 
 ## Scheduler dan produksi
 
-Panduan VPS ada di [DEPLOYMENT.md](DEPLOYMENT.md). Aplikasi **belum dipasang di VPS atau dihubungkan ke domain Sumopod**. Penguncian jurnal diperiksa langsung pada server, sehingga tetap berlaku meskipun scheduler tidak aktif. Scheduler diperlukan untuk retensi foto dan persiapan jurnal terjadwal:
+Panduan VPS ada di [DEPLOYMENT.md](DEPLOYMENT.md). CI/CD GitHub Actions terhubung ke mesin Instabox `monitoring-santri`: push ke `main` menjalankan pemeriksaan lalu deployment otomatis. URL aplikasi: [Jurnal Santri](https://8080-agriiqof4ymytruaq7hroydd5i.instabox.tech). Mesin mengikuti batas auto-pause/runtime Instabox; domain khusus Sumopod belum dihubungkan. Penguncian jurnal diperiksa langsung pada server, sehingga tetap berlaku meskipun scheduler tidak aktif. Scheduler diperlukan untuk retensi foto dan persiapan jurnal terjadwal:
 
 ```sh
 php artisan schedule:run
