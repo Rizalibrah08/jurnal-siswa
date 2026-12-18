@@ -31,14 +31,14 @@ Semua data contoh sintetis. Akun demo tidak boleh dipakai untuk produksi. Petuga
 ## Alur yang tersedia
 
 - Wali: login per anak, jurnal harian, jawaban otomatis tersimpan, testimoni/saran harian, satu foto murojaah wajib bila ada sesi terlaksana, kirim/kirim ulang, pemberitahuan koreksi dan unduh PDF.
-- Musyrif: dashboard, laporan/foto sesuai penugasan historis, tandai ditinjau atau minta koreksi, ekspor Excel/PDF.
-- Wali kelas: baca dashboard, jurnal, foto dan laporan kelas sesuai penugasan historis, ekspor Excel/PDF; tanpa hak mengubah/meninjau.
+- Musyrif: dashboard, seluruh laporan/foto halaqoh sesuai penugasan saat ini, tandai ditinjau atau minta koreksi, ekspor Excel/PDF.
+- Wali kelas: baca dashboard, jurnal, foto dan seluruh laporan kelas sesuai penugasan saat ini, ekspor Excel/PDF; tanpa hak mengubah/meninjau.
 - Admin: data santri, impor Excel, buat/reset petugas, penugasan kelas/halaqoh, periode/peserta, kegiatan sebelum periode dimulai, buka kembali jurnal dengan alasan dan tenggat, audit, Excel/PDF dan ZIP foto.
 - Jurnal terkunci pada **23.59 WIB**. Dibuka kembali hanya oleh admin. Rekap PDF harian/periode tanpa foto/tanda tangan. Data draf tetap terlihat pada petugas.
 - Kegiatan termasuk Minggu, jawaban hanya Terlaksana/Belum terlaksana. Tidak dijawab berarti Belum diisi. Periode tidak tumpang tindih. Peserta baru dihitung sejak bergabung, keluar dihitung sebelum tanggal keluar.
 - Foto privat JPEG/PNG/WebP maksimal 5 MB. Isi gambar diverifikasi dan direkode menjadi JPEG untuk membuang EXIF/lokasi. Foto lama baru dilepas setelah penggantian berhasil.
 - Retensi per periode, pemberitahuan admin H-7, penghapusan otomatis tanpa backup foto. Kelengkapan historis dan tinjauan tidak berubah setelah retensi.
-- Perubahan penugasan mempertahankan akses laporan lama. Bila jurnal hari ini sudah dibuat, penugasan baru berlaku esok hari agar laporan tersebut tidak berpindah pemilik akses.
+- Penugasan petugas langsung berlaku untuk seluruh laporan kelas/halaqoh tersebut, termasuk laporan lama dan hari ini. Petugas sebelumnya kehilangan akses setelah diganti atau dilepas. Riwayat kelas/halaqoh pada jurnal tetap dipertahankan.
 
 ## Instalasi baru
 

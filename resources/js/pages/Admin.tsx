@@ -312,9 +312,10 @@ export default function Admin(props: Props) {
                     </section>
                     <div className="alert green lg:col-span-2">
                         <p>
-                            Perubahan penugasan mempertahankan akses laporan
-                            sebelumnya. Jika jurnal hari ini sudah terbentuk,
-                            penugasan baru mulai berlaku besok.
+                            Petugas yang ditugaskan langsung dapat mengakses
+                            seluruh laporan kelas atau halaqoh tersebut, termasuk
+                            laporan sebelumnya. Petugas lama tidak lagi memiliki
+                            akses setelah penugasan dialihkan.
                         </p>
                     </div>
                 </div>

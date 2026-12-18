@@ -58,8 +58,8 @@ class JournalService
         return match ($role) {
             'admin' => $query,
             'wali' => $query->whereHas('student', fn ($q) => $q->where('user_id', $user->id)),
-            'musyrif' => $query->whereHas('placement', fn ($q) => $q->where('musyrif_id', $user->id)),
-            'wali_kelas' => $query->whereHas('placement', fn ($q) => $q->where('teacher_id', $user->id)),
+            'musyrif' => $query->whereHas('placement.halaqah', fn ($q) => $q->where('musyrif_id', $user->id)),
+            'wali_kelas' => $query->whereHas('placement.schoolClass', fn ($q) => $q->where('teacher_id', $user->id)),
             default => $query->whereRaw('1=0'),
         };
     }

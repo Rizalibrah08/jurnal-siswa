@@ -212,19 +212,74 @@ class WorkflowTest extends TestCase
         $this->get('/ekspor/zip?id='.$j->id)->assertOk()->assertDownload('foto-murojaah.zip');
     }
 
-    public function test_assignment_changes_preserve_historical_access(): void
+    public function test_teacher_assignment_immediately_transfers_all_class_reports(): void
     {
         $j = $this->journal();
         $oldTeacher = User::find($j->placement->teacher_id);
-        $newTeacher = User::where('username', 'ridwan')->firstOrFail();
+        $newTeacher = User::factory()->create(['roles' => ['wali_kelas'], 'active' => true]);
+        $historical = Journal::where('student_id', $j->student_id)->whereDate('date', '<', today())->firstOrFail();
+        $other = Journal::whereHas('placement', fn ($query) => $query->where('class_id', '!=', $j->placement->class_id))->firstOrFail();
+        $this->actingAs($newTeacher)->withSession(['role' => 'wali_kelas'])->get('/laporan/'.$j->id)->assertForbidden();
         $this->actingAs(User::whereJsonContains('roles', 'admin')->first())->put('/admin/kelompok/class/'.$j->placement->class_id, ['staff_id' => $newTeacher->id])->assertRedirect();
-        $this->actingAs($oldTeacher)->withSession(['role' => 'wali_kelas'])->get('/jurnal/'.$j->id)->assertOk();
-        $this->actingAs($newTeacher)->withSession(['role' => 'wali_kelas'])->get('/jurnal/'.$j->id)->assertForbidden();
+        $this->actingAs($newTeacher)->withSession(['role' => 'wali_kelas'])->get('/laporan')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('TeacherReports')->has('teacher_summary.students', 6)->where('summary.total', 18));
+        $this->get('/beranda')->assertInertia(fn ($page) => $page->where('dashboard_summary.students', 6));
+        $this->get('/laporan/'.$j->id)->assertOk();
+        $this->get('/laporan/'.$historical->id)->assertOk();
+        $this->get('/laporan/'.$other->id)->assertForbidden();
+        $this->get('/laporan?class_id='.$other->placement->class_id)->assertInertia(fn ($page) => $page->where('summary.total', 0));
+        $this->get('/ekspor/xlsx?id='.$historical->id)->assertOk()->assertDownload('rekap-santri.xlsx');
+        $this->assertSame($oldTeacher->id, $j->fresh()->placement->teacher_id);
+        $this->actingAs($oldTeacher)->withSession(['role' => 'wali_kelas'])->get('/laporan/'.$j->id)->assertForbidden();
+        $this->get('/laporan/'.$historical->id)->assertForbidden();
+        $this->get('/ekspor/xlsx?id='.$historical->id)->assertNotFound();
         $this->travel(1)->days();
         app(JournalService::class)->materialize();
         $newJournal = Journal::where('student_id', $j->student_id)->whereDate('date', today())->firstOrFail();
-        $this->get('/jurnal/'.$newJournal->id)->assertOk();
-        $this->actingAs($oldTeacher)->withSession(['role' => 'wali_kelas'])->get('/jurnal/'.$newJournal->id)->assertForbidden();
+        $this->actingAs($newTeacher)->withSession(['role' => 'wali_kelas'])->get('/laporan/'.$newJournal->id)->assertOk();
+        $this->actingAs($oldTeacher)->withSession(['role' => 'wali_kelas'])->get('/laporan/'.$newJournal->id)->assertForbidden();
+    }
+
+    public function test_musyrif_assignment_immediately_transfers_all_halaqah_reports(): void
+    {
+        $j = $this->journal();
+        $oldMusyrif = User::find($j->placement->musyrif_id);
+        $newMusyrif = User::factory()->create(['roles' => ['musyrif'], 'active' => true]);
+        $historical = Journal::where('student_id', $j->student_id)->whereDate('date', '<', today())->firstOrFail();
+        $historical->update(['status' => 'pending']);
+        $other = Journal::whereHas('placement', fn ($query) => $query->where('halaqah_id', '!=', $j->placement->halaqah_id))->firstOrFail();
+        $this->actingAs(User::whereJsonContains('roles', 'admin')->first())->put('/admin/kelompok/halaqah/'.$j->placement->halaqah_id, ['staff_id' => $newMusyrif->id])->assertRedirect();
+        $this->actingAs($newMusyrif)->withSession(['role' => 'musyrif'])->get('/laporan')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Reports')->where('summary.total', 18));
+        $this->get('/beranda')->assertInertia(fn ($page) => $page->where('dashboard_summary.students', 6));
+        $this->get('/laporan/'.$j->id)->assertOk();
+        $this->get('/laporan/'.$historical->id)->assertOk();
+        $this->get('/laporan/'.$other->id)->assertForbidden();
+        $this->get('/laporan?halaqah_id='.$other->placement->halaqah_id)->assertInertia(fn ($page) => $page->where('summary.total', 0));
+        $this->get('/ekspor/xlsx?id='.$historical->id)->assertOk()->assertDownload('rekap-santri.xlsx');
+        $this->post('/jurnal/'.$historical->id.'/tinjau', ['version' => 0, 'decision' => 'correction', 'note' => 'Lengkapi laporan.'])->assertRedirect();
+        $this->assertSame('correction', $historical->fresh()->status);
+        $this->assertSame($oldMusyrif->id, $j->fresh()->placement->musyrif_id);
+        $this->actingAs($oldMusyrif)->withSession(['role' => 'musyrif'])->get('/laporan/'.$j->id)->assertForbidden();
+        $this->get('/laporan/'.$historical->id)->assertForbidden();
+        $this->post('/jurnal/'.$historical->id.'/tinjau', ['version' => 1, 'decision' => 'reviewed'])->assertForbidden();
+        $this->get('/ekspor/xlsx?id='.$historical->id)->assertNotFound();
+    }
+
+    public function test_removing_assignments_revokes_access_to_existing_reports(): void
+    {
+        $j = $this->journal();
+        $teacher = User::find($j->placement->teacher_id);
+        $musyrif = User::find($j->placement->musyrif_id);
+        $admin = User::whereJsonContains('roles', 'admin')->firstOrFail();
+        $this->actingAs($admin)->put('/admin/kelompok/class/'.$j->placement->class_id, ['staff_id' => null])->assertRedirect();
+        $this->put('/admin/kelompok/halaqah/'.$j->placement->halaqah_id, ['staff_id' => null])->assertRedirect();
+        foreach ([['user' => $teacher, 'role' => 'wali_kelas'], ['user' => $musyrif, 'role' => 'musyrif']] as $staff) {
+            $this->actingAs($staff['user'])->withSession(['role' => $staff['role']])->get('/laporan')
+                ->assertInertia(fn ($page) => $page->where('summary.total', 0)->has('classes', 0)->has('halaqahs', 0));
+            $this->get('/laporan/'.$j->id)->assertForbidden();
+            $this->get('/ekspor/xlsx?id='.$j->id)->assertNotFound();
+        }
     }
 
     public function test_excel_import_rolls_back_every_row_if_one_row_is_invalid(): void

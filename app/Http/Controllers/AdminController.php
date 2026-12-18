@@ -109,7 +109,7 @@ class AdminController extends Controller
             Audit::record('Ubah penugasan', $kind.':'.$id, $data);
         });
 
-        return back()->with('success', 'Penugasan diperbarui. Laporan yang sudah ada mempertahankan akses petugas sebelumnya.');
+        return back()->with('success', 'Penugasan diperbarui. Petugas yang ditugaskan langsung dapat mengakses seluruh laporan kelas atau halaqoh tersebut, termasuk laporan sebelumnya.');
     }
 
     public function period(Request $request)
