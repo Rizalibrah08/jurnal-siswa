@@ -118,4 +118,34 @@ class StaffEditTest extends TestCase
         $this->assertSame(['wali_kelas'], $staff->fresh()->roles);
         $this->assertDatabaseMissing('sessions', ['id' => 'staff-session']);
     }
+
+    public function test_admin_can_deactivate_and_reactivate_staff_and_deactivation_revokes_access(): void
+    {
+        $admin = $this->staff(['roles' => ['admin']]);
+        $staff = $this->staff(['password' => 'PasswordSantri!2026']);
+        $data = $staff->only('name', 'username', 'roles');
+        DB::table('sessions')->insert(['id' => 'inactive-staff-session', 'user_id' => $staff->id, 'payload' => '', 'last_activity' => time()]);
+
+        $this->actingAs($admin)->put('/admin/petugas/'.$staff->id, [...$data, 'active' => false])->assertSessionHasNoErrors();
+        $this->assertFalse($staff->fresh()->active);
+        $this->assertDatabaseMissing('sessions', ['id' => 'inactive-staff-session']);
+        $this->actingAs($staff->fresh())->get('/beranda')->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        $this->post('/masuk', ['username' => $staff->username, 'password' => 'PasswordSantri!2026'])->assertSessionHasErrors('password');
+
+        $this->actingAs($admin)->put('/admin/petugas/'.$staff->id, [...$data, 'active' => true])->assertSessionHasNoErrors();
+        $this->assertTrue($staff->fresh()->active);
+        $this->app['auth']->forgetGuards();
+        $this->post('/masuk', ['username' => $staff->username, 'password' => 'PasswordSantri!2026'])->assertRedirect('/beranda');
+        $this->assertAuthenticatedAs($staff);
+    }
+
+    public function test_admin_cannot_deactivate_their_own_account(): void
+    {
+        $admin = $this->staff(['roles' => ['admin']]);
+        $this->actingAs($admin)->put('/admin/petugas/'.$admin->id, [
+            ...$admin->only('name', 'username', 'roles'), 'active' => false,
+        ])->assertSessionHasErrors('active');
+        $this->assertTrue($admin->fresh()->active);
+    }
 }

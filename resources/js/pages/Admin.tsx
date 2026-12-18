@@ -14,6 +14,7 @@ import {
     KeyRound,
     Trash2,
     ArrowRight,
+    ArrowRightLeft,
 } from "lucide-react";
 import {
     Badge,
@@ -257,9 +258,11 @@ export default function Admin(props: Props) {
                                             </div>
                                         </td>
                                         <td>
-                                            {s.must_change_password
-                                                ? "Wajib ganti password"
-                                                : "Aktif"}
+                                            {!s.active
+                                                ? "Nonaktif"
+                                                : s.must_change_password
+                                                  ? "Wajib ganti password"
+                                                  : "Aktif"}
                                         </td>
                                         <td>
                                             <button
@@ -305,6 +308,10 @@ export default function Admin(props: Props) {
                                 key={c.id}
                                 group={c}
                                 kind="class"
+                                groups={classes}
+                                students={students.filter(
+                                    (s) => s.class_id === c.id,
+                                )}
                                 staff={staff.filter((s) =>
                                     s.roles.includes("wali_kelas"),
                                 )}
@@ -318,6 +325,10 @@ export default function Admin(props: Props) {
                                 key={h.id}
                                 group={h}
                                 kind="halaqah"
+                                groups={halaqahs}
+                                students={students.filter(
+                                    (s) => s.halaqah_id === h.id,
+                                )}
                                 staff={staff.filter((s) =>
                                     s.roles.includes("musyrif"),
                                 )}
@@ -565,6 +576,7 @@ function StaffForm({ staff, onDone }: { staff?: User; onDone: () => void }) {
         name: staff?.name ?? "",
         username: staff?.username ?? "",
         roles: staff?.roles ?? (["musyrif"] as Role[]),
+        active: staff?.active ?? true,
     });
     return (
         <form
@@ -615,6 +627,23 @@ function StaffForm({ staff, onDone }: { staff?: User; onDone: () => void }) {
                     </label>
                 ))}
             </fieldset>
+            {staff && (
+                <label className="checkbox-label mb-4">
+                    <input
+                        type="checkbox"
+                        checked={f.data.active}
+                        onChange={(e) => f.setData("active", e.target.checked)}
+                    />
+                    Akun aktif
+                </label>
+            )}
+            {staff && !f.data.active && (
+                <p className="alert amber text-sm">
+                    Akun tidak dapat masuk dan seluruh sesi akan dikeluarkan.
+                    Penugasan kelas dan halaqoh tetap tersimpan; pindahkan
+                    penugasan jika diperlukan.
+                </p>
+            )}
             {staff ? (
                 <p className="alert green text-sm">
                     Password tetap sama. Jika peran diubah, sesi lain akun ini
@@ -632,31 +661,61 @@ function StaffForm({ staff, onDone }: { staff?: User; onDone: () => void }) {
         </form>
     );
 }
-function GroupForm({ staff, onDone }: { staff: User[]; onDone: () => void }) {
-    const f = useForm({ kind: "class", name: "", staff_id: "" });
+function GroupForm({
+    staff,
+    group,
+    kind = "class",
+    onDone,
+}: {
+    staff: User[];
+    group?: Group;
+    kind?: string;
+    onDone: () => void;
+}) {
+    const f = useForm({
+        kind,
+        name: group?.name ?? "",
+        staff_id: String(
+            (kind === "class" ? group?.teacher_id : group?.musyrif_id) ?? "",
+        ),
+        second_staff_id: String(group?.second_musyrif_id ?? ""),
+    });
+    const eligibleStaff = staff.filter((s) =>
+        s.roles.includes(f.data.kind === "class" ? "wali_kelas" : "musyrif"),
+    );
     return (
         <form
             onSubmit={(e) => {
                 e.preventDefault();
-                f.post("/admin/kelompok", { onSuccess: onDone });
+                if (group) {
+                    f.put(`/admin/kelompok/${kind}/${group.id}`, {
+                        preserveScroll: true,
+                        onSuccess: onDone,
+                    });
+                } else {
+                    f.post("/admin/kelompok", { onSuccess: onDone });
+                }
             }}
         >
             <FormErrors errors={f.errors} />
-            <Field label="Jenis kelompok">
-                <select
-                    value={f.data.kind}
-                    onChange={(e) =>
-                        f.setData({
-                            ...f.data,
-                            kind: e.target.value,
-                            staff_id: "",
-                        })
-                    }
-                >
-                    <option value="class">Kelas</option>
-                    <option value="halaqah">Halaqoh</option>
-                </select>
-            </Field>
+            {!group && (
+                <Field label="Jenis kelompok">
+                    <select
+                        value={f.data.kind}
+                        onChange={(e) =>
+                            f.setData({
+                                ...f.data,
+                                kind: e.target.value,
+                                staff_id: "",
+                                second_staff_id: "",
+                            })
+                        }
+                    >
+                        <option value="class">Kelas</option>
+                        <option value="halaqah">Halaqoh</option>
+                    </select>
+                </Field>
+            )}
             <Field label="Nama kelompok">
                 <input
                     required
@@ -664,28 +723,73 @@ function GroupForm({ staff, onDone }: { staff: User[]; onDone: () => void }) {
                     onChange={(e) => f.setData("name", e.target.value)}
                 />
             </Field>
-            <Field label="Petugas pendamping">
+            <Field
+                label={
+                    f.data.kind === "class" ? "Wali kelas" : "Musyrif pertama"
+                }
+            >
                 <select
                     value={f.data.staff_id}
-                    onChange={(e) => f.setData("staff_id", e.target.value)}
+                    onChange={(e) =>
+                        f.setData({
+                            ...f.data,
+                            staff_id: e.target.value,
+                            second_staff_id:
+                                !e.target.value ||
+                                e.target.value === f.data.second_staff_id
+                                    ? ""
+                                    : f.data.second_staff_id,
+                        })
+                    }
                 >
                     <option value="">Belum ditugaskan</option>
-                    {staff
-                        .filter((s) =>
-                            s.roles.includes(
-                                f.data.kind === "class"
-                                    ? "wali_kelas"
-                                    : "musyrif",
-                            ),
-                        )
-                        .map((s) => (
-                            <option key={s.id} value={s.id}>
-                                {s.name}
-                            </option>
-                        ))}
+                    {eligibleStaff.map((s) => (
+                        <option
+                            key={s.id}
+                            value={s.id}
+                            disabled={
+                                !s.active && String(s.id) !== f.data.staff_id
+                            }
+                        >
+                            {s.name}
+                            {!s.active ? " (nonaktif)" : ""}
+                        </option>
+                    ))}
                 </select>
             </Field>
-            <Submit processing={f.processing}>Simpan kelompok</Submit>
+            {f.data.kind === "halaqah" && (
+                <Field
+                    label="Musyrif kedua (opsional)"
+                    hint="Satu halaqoh dapat diampu maksimal dua musyrif. Keduanya memiliki akses laporan dan tinjauan yang sama."
+                >
+                    <select
+                        value={f.data.second_staff_id}
+                        onChange={(e) =>
+                            f.setData("second_staff_id", e.target.value)
+                        }
+                        disabled={!f.data.staff_id}
+                    >
+                        <option value="">Tanpa musyrif kedua</option>
+                        {eligibleStaff.map((s) => (
+                            <option
+                                key={s.id}
+                                value={s.id}
+                                disabled={
+                                    String(s.id) === f.data.staff_id ||
+                                    (!s.active &&
+                                        String(s.id) !== f.data.second_staff_id)
+                                }
+                            >
+                                {s.name}
+                                {!s.active ? " (nonaktif)" : ""}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
+            )}
+            <Submit processing={f.processing}>
+                {group ? "Simpan perubahan" : "Simpan kelompok"}
+            </Submit>
         </form>
     );
 }
@@ -693,45 +797,300 @@ function Assignment({
     group,
     kind,
     staff,
+    groups,
+    students,
 }: {
     group: Group;
     kind: string;
     staff: User[];
+    groups: Group[];
+    students: Student[];
 }) {
-    const f = useForm({
-        staff_id: String(
-            (kind === "class" ? group.teacher_id : group.musyrif_id) ?? "",
-        ),
-    });
+    const [editing, setEditing] = useState(false);
+    const [action, setAction] = useState<"move" | "delete" | null>(null);
+    const groupLabel = kind === "class" ? "kelas" : "halaqoh";
+    const assignedStaff =
+        kind === "class"
+            ? [group.teacher]
+            : [group.musyrif, group.second_musyrif];
+    return (
+        <section
+            className="assignment-row"
+            aria-label={`${kind === "class" ? "Kelas" : "Halaqoh"} ${group.name}`}
+        >
+            <div className="flex items-start justify-between gap-4">
+                <div>
+                    <strong>{group.name}</strong>
+                    <p className="mt-1 text-sm text-muted">
+                        {students.length} santri
+                    </p>
+                    <div className="mt-2 space-y-1 text-sm text-muted">
+                        {assignedStaff.some(Boolean) ? (
+                            assignedStaff.map(
+                                (s) =>
+                                    s && (
+                                        <p key={s.id}>
+                                            {s.name}
+                                            {!s.active ? " (nonaktif)" : ""}
+                                        </p>
+                                    ),
+                            )
+                        ) : (
+                            <p>Belum ditugaskan</p>
+                        )}
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    className="text-link"
+                    aria-label={`Ubah ${group.name}`}
+                    onClick={() => setEditing(true)}
+                >
+                    <Pencil size={15} /> Ubah
+                </button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-3">
+                <button
+                    type="button"
+                    className="text-link"
+                    aria-label={`Pindahkan santri dari ${group.name}`}
+                    onClick={() => setAction("move")}
+                >
+                    <ArrowRightLeft size={15} /> Pindahkan santri
+                </button>
+                <button
+                    type="button"
+                    className="text-link"
+                    aria-label={`Hapus ${group.name}`}
+                    onClick={() => setAction("delete")}
+                >
+                    <Trash2 size={15} /> Hapus
+                </button>
+            </div>
+            {editing && (
+                <Modal
+                    title={kind === "class" ? "Ubah kelas" : "Ubah halaqoh"}
+                    onClose={() => setEditing(false)}
+                >
+                    <GroupForm
+                        staff={staff}
+                        group={group}
+                        kind={kind}
+                        onDone={() => setEditing(false)}
+                    />
+                </Modal>
+            )}
+            {action && (
+                <Modal
+                    title={
+                        action === "move"
+                            ? `Pindahkan santri dari ${group.name}`
+                            : `Hapus ${groupLabel}`
+                    }
+                    onClose={() => setAction(null)}
+                >
+                    {action === "move" ? (
+                        <GroupTransferForm
+                            group={group}
+                            kind={kind}
+                            groups={groups}
+                            students={students}
+                            onDone={() => setAction(null)}
+                        />
+                    ) : (
+                        <GroupDeleteForm
+                            group={group}
+                            kind={kind}
+                            memberCount={students.length}
+                            onDone={() => setAction(null)}
+                        />
+                    )}
+                </Modal>
+            )}
+        </section>
+    );
+}
+
+function GroupDeleteForm({
+    group,
+    kind,
+    memberCount,
+    onDone,
+}: {
+    group: Group;
+    kind: string;
+    memberCount: number;
+    onDone: () => void;
+}) {
+    const f = useForm({});
     return (
         <form
-            className="assignment-row"
             onSubmit={(e) => {
                 e.preventDefault();
-                f.put(`/admin/kelompok/${kind}/${group.id}`, {
+                f.delete(`/admin/kelompok/${kind}/${group.id}`, {
                     preserveScroll: true,
+                    onSuccess: onDone,
                 });
             }}
         >
-            <strong>{group.name}</strong>
-            <div className="flex gap-2">
-                <select
-                    aria-label={`Petugas ${group.name}`}
-                    value={f.data.staff_id}
-                    onChange={(e) => f.setData("staff_id", e.target.value)}
+            <FormErrors errors={f.errors} />
+            <p className="mb-4">
+                Hapus <strong>{group.name}</strong>?
+            </p>
+            <p className="alert amber text-sm mb-5">
+                {memberCount > 0
+                    ? `Kelompok ini masih memiliki ${memberCount} santri. Pindahkan santrinya terlebih dahulu.`
+                    : "Hanya kelompok tanpa santri dan tanpa riwayat penempatan atau jurnal yang dapat dihapus. Penghapusan tidak dapat dibatalkan."}
+            </p>
+            <div className="flex flex-wrap gap-3">
+                <button
+                    type="button"
+                    className="button secondary"
+                    onClick={onDone}
                 >
-                    <option value="">Belum ditugaskan</option>
-                    {staff.map((s) => (
-                        <option key={s.id} value={s.id}>
-                            {s.name}
+                    Batal
+                </button>
+                <button
+                    type="submit"
+                    className="button"
+                    disabled={f.processing || memberCount > 0}
+                >
+                    {f.processing ? "Menghapus…" : "Hapus kelompok"}
+                </button>
+            </div>
+        </form>
+    );
+}
+
+function GroupTransferForm({
+    group,
+    kind,
+    groups,
+    students,
+    onDone,
+}: {
+    group: Group;
+    kind: string;
+    groups: Group[];
+    students: Student[];
+    onDone: () => void;
+}) {
+    const destinations = groups.filter(
+        (destination) => destination.id !== group.id,
+    );
+    const f = useForm({
+        target_id: "",
+        student_ids: students.map((s) => s.id),
+    });
+    if (!students.length) {
+        return (
+            <p className="alert amber">
+                Belum ada santri dalam kelompok ini untuk dipindahkan.
+            </p>
+        );
+    }
+    if (!destinations.length) {
+        return (
+            <p className="alert amber">
+                Tambahkan {kind === "class" ? "kelas" : "halaqoh"} tujuan
+                melalui Tambah kelompok terlebih dahulu.
+            </p>
+        );
+    }
+    return (
+        <form
+            onSubmit={(e) => {
+                e.preventDefault();
+                f.post(`/admin/kelompok/${kind}/${group.id}/pindah`, {
+                    preserveScroll: true,
+                    onSuccess: onDone,
+                });
+            }}
+        >
+            <FormErrors errors={f.errors} />
+            <Field label={kind === "class" ? "Kelas tujuan" : "Halaqoh tujuan"}>
+                <select
+                    required
+                    value={f.data.target_id}
+                    onChange={(e) => f.setData("target_id", e.target.value)}
+                >
+                    <option value="">Pilih kelompok tujuan</option>
+                    {destinations.map((destination) => (
+                        <option key={destination.id} value={destination.id}>
+                            {destination.name}
                         </option>
                     ))}
                 </select>
-                <button className="button compact" disabled={f.processing}>
-                    Simpan
+            </Field>
+            <fieldset className="mb-5">
+                <legend className="field-label mb-3">
+                    Pilih santri ({f.data.student_ids.length}/{students.length})
+                </legend>
+                <label className="checkbox-label mb-3">
+                    <input
+                        type="checkbox"
+                        checked={f.data.student_ids.length === students.length}
+                        onChange={(e) =>
+                            f.setData(
+                                "student_ids",
+                                e.target.checked
+                                    ? students.map((s) => s.id)
+                                    : [],
+                            )
+                        }
+                    />
+                    Pilih semua santri
+                </label>
+                <div className="max-h-56 space-y-3 overflow-y-auto rounded-lg border p-3">
+                    {students.map((s) => (
+                        <label key={s.id} className="checkbox-label">
+                            <input
+                                type="checkbox"
+                                checked={f.data.student_ids.includes(s.id)}
+                                onChange={(e) =>
+                                    f.setData(
+                                        "student_ids",
+                                        e.target.checked
+                                            ? [...f.data.student_ids, s.id]
+                                            : f.data.student_ids.filter(
+                                                  (id) => id !== s.id,
+                                              ),
+                                    )
+                                }
+                            />
+                            {s.name}
+                            {!s.active ? " (nonaktif)" : ""}
+                        </label>
+                    ))}
+                </div>
+            </fieldset>
+            <p className="alert amber text-sm mb-5">
+                Riwayat jurnal tetap pada kelompok asal. Jika jurnal hari ini
+                sudah terbentuk, kelompok tujuan berlaku untuk jurnal
+                berikutnya. Akun dan password wali tetap sama.
+            </p>
+            <div className="flex flex-wrap gap-3">
+                <button
+                    type="button"
+                    className="button secondary"
+                    onClick={onDone}
+                >
+                    Batal
+                </button>
+                <button
+                    type="submit"
+                    className="button"
+                    disabled={
+                        f.processing ||
+                        !f.data.target_id ||
+                        !f.data.student_ids.length
+                    }
+                >
+                    {f.processing
+                        ? "Memindahkan…"
+                        : `Pindahkan ${f.data.student_ids.length} santri`}
                 </button>
             </div>
-            <FormErrors errors={f.errors} />
         </form>
     );
 }

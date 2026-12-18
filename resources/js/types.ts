@@ -12,8 +12,10 @@ export interface Group {
     name: string;
     teacher_id?: number;
     musyrif_id?: number;
+    second_musyrif_id?: number | null;
     teacher?: User;
     musyrif?: User;
+    second_musyrif?: User | null;
 }
 export interface Student {
     gender?: "male" | "female" | null;

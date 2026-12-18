@@ -7,6 +7,7 @@ use App\Models\Audit;
 use App\Models\Enrollment;
 use App\Models\Halaqah;
 use App\Models\Period;
+use App\Models\Placement;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\User;
@@ -30,7 +31,7 @@ class AdminController extends Controller
             'section' => $request->segment(2) ?? 'murid',
             'students' => Student::with('schoolClass', 'halaqah')->orderBy('name')->get()->map(fn ($s) => [...$s->toArray(), 'birth_date' => $s->birth_date->toDateString()]),
             'staff' => User::whereJsonDoesntContain('roles', 'wali')->get(['id', 'name', 'username', 'roles', 'active', 'must_change_password']),
-            'classes' => SchoolClass::with('teacher')->orderBy('name')->get(), 'halaqahs' => Halaqah::with('musyrif')->orderBy('name')->get(),
+            'classes' => SchoolClass::with('teacher')->orderBy('name')->get(), 'halaqahs' => Halaqah::with('musyrif', 'secondMusyrif')->orderBy('name')->get(),
             'periods' => Period::with('activities', 'enrollments.student')->orderByDesc('start_date')->get()->map(fn ($p) => [
                 ...$p->toArray(), 'start_date' => $p->start_date->toDateString(), 'end_date' => $p->end_date->toDateString(), 'started' => $p->isStarted(),
                 'activities' => $p->activities->map(fn (Activity $activity) => [...$activity->toArray(), 'opens_at' => $activity->openingActivityFor($p)?->opens_at, 'follows_prayer' => $activity->followedPrayer()]),
@@ -69,6 +70,7 @@ class AdminController extends Controller
             'username' => ['required', 'alpha_dash', 'max:80', Rule::unique('users', 'username')->ignore($user)],
             'roles' => 'required|array|min:1',
             'roles.*' => 'required|distinct|in:admin,musyrif,wali_kelas',
+            'active' => 'sometimes|required|boolean',
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
             'name.max' => 'Nama lengkap maksimal 150 karakter.',
@@ -87,23 +89,29 @@ class AdminController extends Controller
         if ($user->is($request->user()) && ! in_array('admin', $data['roles'], true)) {
             throw ValidationException::withMessages(['roles' => 'Peran admin pada akun sendiri tidak dapat dihapus.']);
         }
+        if ($user->is($request->user()) && isset($data['active']) && ! $data['active']) {
+            throw ValidationException::withMessages(['active' => 'Akun admin yang sedang digunakan tidak dapat dinonaktifkan.']);
+        }
         if (! in_array('wali_kelas', $data['roles'], true) && SchoolClass::where('teacher_id', $user->id)->exists()) {
             throw ValidationException::withMessages(['roles' => 'Pindahkan penugasan kelas terlebih dahulu sebelum menghapus peran wali kelas.']);
         }
-        if (! in_array('musyrif', $data['roles'], true) && Halaqah::where('musyrif_id', $user->id)->exists()) {
+        if (! in_array('musyrif', $data['roles'], true) && Halaqah::assignedTo($user->id)->exists()) {
             throw ValidationException::withMessages(['roles' => 'Pindahkan penugasan halaqoh terlebih dahulu sebelum menghapus peran musyrif.']);
         }
 
         DB::transaction(function () use ($request, $user, $data) {
-            $before = $user->only('name', 'username', 'roles');
+            $before = $user->only('name', 'username', 'roles', 'active');
             $user->update($data);
+            if (! $user->active) {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
             if ($user->wasChanged('roles')) {
                 DB::table('sessions')->where('user_id', $user->id)->where('id', '!=', $request->session()->getId())->delete();
                 if ($user->is($request->user()) && ! in_array($request->session()->get('role'), $data['roles'], true)) {
                     $request->session()->put('role', 'admin');
                 }
             }
-            Audit::record('Ubah petugas', 'akun:'.$user->id, ['before' => $before, 'after' => $user->only('name', 'username', 'roles')]);
+            Audit::record('Ubah petugas', 'akun:'.$user->id, ['before' => $before, 'after' => $user->only('name', 'username', 'roles', 'active')]);
         });
 
         return back()->with('success', 'Data petugas berhasil diperbarui.');
@@ -123,17 +131,10 @@ class AdminController extends Controller
 
     public function group(Request $request)
     {
-        $data = $request->validate(['kind' => 'required|in:class,halaqah', 'name' => 'required|string|max:100', 'staff_id' => 'nullable|exists:users,id']);
-        $kind = $data['kind'];
-        $staff = isset($data['staff_id']) ? User::find($data['staff_id']) : null;
-        if ($staff && ! $staff->hasRole($kind === 'class' ? 'wali_kelas' : 'musyrif')) {
-            throw ValidationException::withMessages(['staff_id' => 'Peran petugas tidak sesuai.']);
-        }
+        $kind = $request->validate(['kind' => 'required|in:class,halaqah'])['kind'];
+        $data = $this->groupAttributes($request, $kind);
         $model = $kind === 'class' ? SchoolClass::class : Halaqah::class;
-        if ($model::where('name', $data['name'])->exists()) {
-            throw ValidationException::withMessages(['name' => 'Nama sudah digunakan.']);
-        }
-        $model::create(['name' => $data['name'], $kind === 'class' ? 'teacher_id' : 'musyrif_id' => $data['staff_id'] ?? null]);
+        $model::create($data);
         Audit::record('Buat kelompok', $kind, ['name' => $data['name']]);
 
         return back()->with('success', 'Kelompok berhasil ditambahkan.');
@@ -142,22 +143,122 @@ class AdminController extends Controller
     public function assign(Request $request, string $kind, int $id)
     {
         abort_unless(in_array($kind, ['class', 'halaqah']), 404);
-        $data = $request->validate(['staff_id' => 'nullable|exists:users,id']);
-        $staff = isset($data['staff_id']) ? User::find($data['staff_id']) : null;
-        if ($staff && ! $staff->hasRole($kind === 'class' ? 'wali_kelas' : 'musyrif')) {
-            throw ValidationException::withMessages(['staff_id' => 'Peran petugas tidak sesuai.']);
-        }
-        DB::transaction(function () use ($kind, $id, $data) {
-            app(JournalService::class)->materialize();
-            $group = ($kind === 'class' ? SchoolClass::class : Halaqah::class)::findOrFail($id);
-            $group->update([$kind === 'class' ? 'teacher_id' : 'musyrif_id' => $data['staff_id'] ?? null]);
-            foreach (Student::where($kind === 'class' ? 'class_id' : 'halaqah_id', $id)->get() as $student) {
-                app(StudentService::class)->save(['nis' => $student->nis, 'name' => $student->name, 'birth_date' => $student->birth_date->toDateString(), 'class_id' => $student->class_id, 'halaqah_id' => $student->halaqah_id, 'active' => $student->active], $student);
+        $group = ($kind === 'class' ? SchoolClass::class : Halaqah::class)::findOrFail($id);
+        $data = $this->groupAttributes($request, $kind, $group);
+        DB::transaction(function () use ($kind, $id, $group, $data) {
+            $assignment = $kind === 'class' ? 'teacher_id' : 'musyrif_id';
+            $group->fill($data);
+            $assignmentChanged = $group->isDirty($assignment);
+            if ($assignmentChanged) {
+                app(JournalService::class)->materialize();
             }
-            Audit::record('Ubah penugasan', $kind.':'.$id, $data);
+            $group->save();
+            if ($assignmentChanged) {
+                foreach (Student::where($kind === 'class' ? 'class_id' : 'halaqah_id', $id)->get() as $student) {
+                    app(StudentService::class)->save(['nis' => $student->nis, 'name' => $student->name, 'birth_date' => $student->birth_date->toDateString(), 'class_id' => $student->class_id, 'halaqah_id' => $student->halaqah_id, 'active' => $student->active], $student);
+                }
+            }
+            Audit::record('Ubah kelompok', $kind.':'.$id, $data);
         });
 
-        return back()->with('success', 'Penugasan diperbarui. Petugas yang ditugaskan langsung dapat mengakses seluruh laporan kelas atau halaqoh tersebut, termasuk laporan sebelumnya.');
+        return back()->with('success', 'Kelompok berhasil diperbarui. Penugasan petugas langsung berlaku untuk seluruh laporan kelas atau halaqoh, termasuk laporan sebelumnya.');
+    }
+
+    public function deleteGroup(string $kind, int $id): RedirectResponse
+    {
+        abort_unless(in_array($kind, ['class', 'halaqah'], true), 404);
+        $model = $kind === 'class' ? SchoolClass::class : Halaqah::class;
+        $column = $kind === 'class' ? 'class_id' : 'halaqah_id';
+        DB::transaction(function () use ($model, $column, $kind, $id) {
+            $group = $model::lockForUpdate()->findOrFail($id);
+            if (Student::where($column, $id)->exists()) {
+                throw ValidationException::withMessages(['group' => 'Kelompok masih memiliki santri. Pindahkan santrinya terlebih dahulu.']);
+            }
+            if (Placement::where($column, $id)->exists()) {
+                throw ValidationException::withMessages(['group' => 'Kelompok memiliki riwayat penempatan atau jurnal sehingga tidak dapat dihapus. Gunakan Ubah untuk memperbaiki nama.']);
+            }
+            $name = $group->name;
+            $group->delete();
+            Audit::record('Hapus kelompok', $kind.':'.$id, ['name' => $name]);
+        });
+
+        return back()->with('success', 'Kelompok yang salah input berhasil dihapus.');
+    }
+
+    public function transferGroup(Request $request, string $kind, int $id): RedirectResponse
+    {
+        abort_unless(in_array($kind, ['class', 'halaqah'], true), 404);
+        $model = $kind === 'class' ? SchoolClass::class : Halaqah::class;
+        $column = $kind === 'class' ? 'class_id' : 'halaqah_id';
+        $model::findOrFail($id);
+        $data = $request->validate([
+            'target_id' => ['required', 'integer', Rule::notIn([$id]), Rule::exists($kind === 'class' ? 'school_classes' : 'halaqahs', 'id')],
+            'student_ids' => 'required|array|min:1|max:1000',
+            'student_ids.*' => ['required', 'integer', 'distinct', Rule::exists('students', 'id')->where($column, $id)],
+        ], [
+            'target_id.required' => 'Pilih kelompok tujuan.',
+            'target_id.not_in' => 'Kelompok tujuan harus berbeda dari kelompok asal.',
+            'target_id.exists' => 'Kelompok tujuan tidak ditemukan.',
+            'student_ids.required' => 'Pilih minimal satu santri untuk dipindahkan.',
+            'student_ids.min' => 'Pilih minimal satu santri untuk dipindahkan.',
+            'student_ids.*.exists' => 'Pilihan santri berubah atau bukan anggota kelompok asal. Muat ulang halaman.',
+            'student_ids.*.distinct' => 'Santri yang dipilih tidak boleh berulang.',
+        ]);
+        DB::transaction(function () use ($model, $column, $kind, $id, $data) {
+            $groups = $model::whereIn('id', [$id, $data['target_id']])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            abort_unless($groups->count() === 2, 404);
+            $students = Student::where($column, $id)->whereIn('id', $data['student_ids'])->orderBy('id')->lockForUpdate()->get();
+            if ($students->count() !== count($data['student_ids'])) {
+                throw ValidationException::withMessages(['student_ids' => 'Keanggotaan santri telah berubah. Muat ulang halaman sebelum memindahkan.']);
+            }
+            app(StudentService::class)->moveToGroup($students, $groups->get($data['target_id']));
+            Audit::record('Pindah santri', $kind.':'.$id, ['target_id' => (int) $data['target_id'], 'student_ids' => $students->modelKeys()]);
+        });
+
+        return back()->with('success', count($data['student_ids']).' santri berhasil dipindahkan. Riwayat jurnal tetap pada kelompok asal; jika jurnal hari ini sudah terbentuk, kelompok baru berlaku untuk jurnal berikutnya.');
+    }
+
+    private function groupAttributes(Request $request, string $kind, SchoolClass|Halaqah|null $group = null): array
+    {
+        $data = $request->validate([
+            'name' => [$group ? 'sometimes' : 'required', 'required', 'string', 'max:100', Rule::unique($kind === 'class' ? 'school_classes' : 'halaqahs', 'name')->ignore($group?->id)],
+            'staff_id' => 'sometimes|nullable|integer|exists:users,id',
+            'second_staff_id' => $kind === 'halaqah' ? 'sometimes|nullable|integer|exists:users,id' : 'prohibited',
+        ], [
+            'name.required' => 'Nama kelompok wajib diisi.',
+            'name.unique' => 'Nama kelompok sudah digunakan.',
+            'name.max' => 'Nama kelompok maksimal 100 karakter.',
+            'staff_id.exists' => 'Petugas tidak ditemukan.',
+            'second_staff_id.exists' => 'Musyrif kedua tidak ditemukan.',
+            'second_staff_id.prohibited' => 'Kelas hanya dapat memiliki satu wali kelas.',
+        ]);
+        $attributes = isset($data['name']) ? ['name' => $data['name']] : [];
+        $slots = ['staff_id' => $kind === 'class' ? 'teacher_id' : 'musyrif_id'];
+        if ($kind === 'halaqah') {
+            $slots['second_staff_id'] = 'second_musyrif_id';
+        }
+        foreach ($slots as $field => $column) {
+            if (! array_key_exists($field, $data)) {
+                continue;
+            }
+            $staff = $data[$field] ? User::findOrFail($data[$field]) : null;
+            if ($staff && (! $staff->hasRole($kind === 'class' ? 'wali_kelas' : 'musyrif') || $staff->hasRole('wali'))) {
+                throw ValidationException::withMessages([$field => 'Peran petugas tidak sesuai.']);
+            }
+            if ($staff && ! $staff->active && $staff->id !== $group?->$column) {
+                throw ValidationException::withMessages([$field => 'Akun petugas nonaktif tidak dapat diberi penugasan baru.']);
+            }
+            $attributes[$column] = $staff?->id;
+        }
+        if ($kind === 'halaqah') {
+            $first = array_key_exists('musyrif_id', $attributes) ? $attributes['musyrif_id'] : $group?->musyrif_id;
+            $second = array_key_exists('second_musyrif_id', $attributes) ? $attributes['second_musyrif_id'] : $group?->second_musyrif_id;
+            if ($second && (! $first || $first === $second)) {
+                throw ValidationException::withMessages(['second_staff_id' => 'Pilih musyrif pertama terlebih dahulu dan gunakan dua petugas yang berbeda.']);
+            }
+        }
+
+        return $attributes;
     }
 
     public function period(Request $request)
