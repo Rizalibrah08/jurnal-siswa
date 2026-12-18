@@ -134,26 +134,33 @@ export default function ReportDetail({ journal }: { journal: Journal }) {
                                             <span>{activity.name}</span>
                                             <Badge
                                                 tone={
-                                                    journal.answers?.[
-                                                        activity.id
-                                                    ] === true
-                                                        ? "green"
+                                                    journal.is_haid &&
+                                                    activity.category ===
+                                                        "Shalat"
+                                                        ? "gray"
                                                         : journal.answers?.[
                                                                 activity.id
-                                                            ] === false
-                                                          ? "amber"
-                                                          : "gray"
+                                                            ] === true
+                                                          ? "green"
+                                                          : journal.answers?.[
+                                                                  activity.id
+                                                              ] === false
+                                                            ? "amber"
+                                                            : "gray"
                                                 }
                                             >
-                                                {journal.answers?.[
-                                                    activity.id
-                                                ] === true
-                                                    ? "Terlaksana"
+                                                {journal.is_haid &&
+                                                activity.category === "Shalat"
+                                                    ? "Haid"
                                                     : journal.answers?.[
                                                             activity.id
-                                                        ] === false
-                                                      ? "Belum terlaksana"
-                                                      : "Belum diisi"}
+                                                        ] === true
+                                                      ? "Terlaksana"
+                                                      : journal.answers?.[
+                                                              activity.id
+                                                          ] === false
+                                                        ? "Belum terlaksana"
+                                                        : "Belum diisi"}
                                             </Badge>
                                         </div>
                                     ))}

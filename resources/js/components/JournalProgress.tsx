@@ -3,10 +3,13 @@ import type { Journal } from "../types";
 export default function JournalProgress({
     journal,
 }: {
-    journal: Pick<Journal, "activities" | "answers" | "date_label">;
+    journal: Pick<Journal, "activities" | "answers" | "date_label" | "is_haid">;
 }) {
-    const total = journal.activities.length;
-    const answered = journal.activities.filter(
+    const required = journal.activities.filter(
+        (activity) => !(journal.is_haid && activity.category === "Shalat"),
+    );
+    const total = required.length;
+    const answered = required.filter(
         (activity) => typeof journal.answers?.[activity.id] === "boolean",
     ).length;
     const percentage = total ? Math.round((answered / total) * 100) : 0;

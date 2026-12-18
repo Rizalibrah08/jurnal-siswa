@@ -144,7 +144,7 @@ class JournalController extends Controller
     public function save(Request $request, Journal $journal)
     {
         $this->owner($request, $journal);
-        $data = $request->validate(['is_haid' => 'sometimes|required|boolean', 'version' => 'required|integer|min:0', 'answers' => 'sometimes|array|max:100', 'answers.*' => 'boolean', 'testimony' => 'sometimes|nullable|string|max:5000', 'suggestion' => 'sometimes|nullable|string|max:5000']);
+        $data = $request->validate(['is_haid' => 'sometimes|required|boolean', 'version' => 'required|integer|min:0', 'answers' => 'sometimes|array|max:100', 'answers.*' => 'nullable|boolean', 'testimony' => 'sometimes|nullable|string|max:5000', 'suggestion' => 'sometimes|nullable|string|max:5000']);
 
         return response()->json($this->service->payload($this->service->save($journal, $data)));
     }
@@ -163,7 +163,7 @@ class JournalController extends Controller
         $updated = DB::transaction(function () use ($journal, $request) {
             $j = Journal::lockForUpdate()->findOrFail($journal->id);
             $this->service->writable($j, $request->integer('version'));
-            if ($j->activities()->contains(fn ($activity) => ! $activity->availableFor($j))) {
+            if ($j->activities()->contains(fn ($activity) => ! $j->exempts($activity) && ! $activity->availableFor($j))) {
                 throw ValidationException::withMessages(['answers' => 'Masih ada kegiatan yang belum waktunya diisi. Kirim laporan setelah seluruh kegiatan dibuka.']);
             }
             if (! $j->complete()) {

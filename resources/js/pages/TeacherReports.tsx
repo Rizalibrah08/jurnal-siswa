@@ -630,8 +630,11 @@ function ActivityCount({ student }: { student: StudentReportSummary }) {
     );
 }
 function DailyResult({ journal }: { journal: Journal }) {
-    const answered = journal.activities.filter((activity) =>
-        Object.hasOwn(journal.answers ?? {}, activity.id),
+    const required = journal.activities.filter(
+        (activity) => !(journal.is_haid && activity.category === "Shalat"),
+    );
+    const answered = required.filter(
+        (activity) => typeof journal.answers?.[activity.id] === "boolean",
     ).length;
     return (
         <article className="card teacher-daily-result">
@@ -639,8 +642,7 @@ function DailyResult({ journal }: { journal: Journal }) {
                 <div>
                     <h3>{journal.date_label}</h3>
                     <p>
-                        {answered} dari {journal.activities.length} kegiatan
-                        dijawab
+                        {answered} dari {required.length} kegiatan dijawab
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -666,6 +668,7 @@ function DailyResult({ journal }: { journal: Journal }) {
                         journal.activities.map((activity) => activity.category),
                     ),
                 ].map((category) => {
+                    const exempt = journal.is_haid && category === "Shalat";
                     const activities = journal.activities.filter(
                         (activity) => activity.category === category,
                     );
@@ -679,14 +682,18 @@ function DailyResult({ journal }: { journal: Journal }) {
                         <div key={category}>
                             <span>{category}</span>
                             <strong>
-                                {filled
-                                    ? `${done} / ${activities.length} terlaksana`
-                                    : "Belum diisi"}
+                                {exempt
+                                    ? "Haid"
+                                    : filled
+                                      ? `${done} / ${activities.length} terlaksana`
+                                      : "Belum diisi"}
                             </strong>
                             <small className="muted block mt-1">
-                                {activities.length - filled > 0
-                                    ? `${activities.length - filled} belum dijawab`
-                                    : "Semua sudah dijawab"}
+                                {exempt
+                                    ? "Tidak perlu diisi"
+                                    : activities.length - filled > 0
+                                      ? `${activities.length - filled} belum dijawab`
+                                      : "Semua sudah dijawab"}
                             </small>
                         </div>
                     );

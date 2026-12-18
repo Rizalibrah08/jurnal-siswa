@@ -18,7 +18,7 @@ import type { Activity, Journal as JournalData, Shared } from "../types";
 
 type Changes = {
     is_haid?: boolean;
-    answers?: Record<string, boolean>;
+    answers?: Record<string, boolean | null>;
     testimony?: string;
     suggestion?: string;
 };
@@ -34,7 +34,9 @@ export default function Journal({
         initial.activities,
     );
     const journalRef = useRef(initial);
-    const [answers, setAnswers] = useState(initial.answers ?? {});
+    const [answers, setAnswers] = useState<Record<string, boolean | null>>(
+        initial.answers ?? {},
+    );
     const [isHaid, setIsHaid] = useState(initial.is_haid);
     const [testimony, setTestimony] = useState(initial.testimony ?? "");
     const [suggestion, setSuggestion] = useState(initial.suggestion ?? "");
@@ -173,6 +175,11 @@ export default function Journal({
                 if (!pending.current) setSaving(false);
             });
     }
+    function toggleAnswer(id: number, value: boolean) {
+        const next = answers[id] === value ? null : value;
+        setAnswers((previous) => ({ ...previous, [id]: next }));
+        save({ answers: { [id]: next } });
+    }
     useEffect(() => {
         if (!textDirty.current || !wali || !journal.editable) return;
         const timer = setTimeout(() => {
@@ -285,8 +292,11 @@ export default function Journal({
     const scheduleById = Object.fromEntries(
         activitySchedule.map((activity) => [activity.id, activity]),
     );
-    const answered = journal.activities.filter((a) =>
-        Object.hasOwn(answers, a.id),
+    const requiredActivities = journal.activities.filter(
+        (a) => !(isHaid && a.category === "Shalat"),
+    );
+    const answered = requiredActivities.filter(
+        (a) => typeof answers[a.id] === "boolean",
     ).length;
     const needsPhoto = journal.activities.some(
         (a) => a.category === "Murojaah" && answers[a.id] === true,
@@ -457,7 +467,19 @@ export default function Journal({
                                     onClick={() =>
                                         save(
                                             {
-                                                answers,
+                                                answers: Object.fromEntries(
+                                                    requiredActivities
+                                                        .filter((a) =>
+                                                            Object.hasOwn(
+                                                                answers,
+                                                                a.id,
+                                                            ),
+                                                        )
+                                                        .map((a) => [
+                                                            a.id,
+                                                            answers[a.id],
+                                                        ]),
+                                                ),
                                                 testimony,
                                                 suggestion,
                                                 is_haid: isHaid,
@@ -505,8 +527,9 @@ export default function Journal({
                                 Haid
                             </label>
                             <p className="muted text-sm mt-3">
-                                Status ini dicatat untuk hari ini dan tidak
-                                mengubah kelengkapan kegiatan.
+                                Saat Haid aktif, kegiatan sholat tidak perlu
+                                diisi dan tidak dihitung dalam kelengkapan
+                                laporan. Kegiatan lainnya tetap dapat diisi.
                             </p>
                         </section>
                     )}
@@ -514,13 +537,13 @@ export default function Journal({
                         <div className="section-heading">
                             <h2>Kegiatan hari ini</h2>
                             <span className="muted text-sm">
-                                {answered}/{journal.activities.length} terjawab
+                                {answered}/{requiredActivities.length} terjawab
                             </span>
                         </div>
                         <div className="progress-track mb-7">
                             <span
                                 style={{
-                                    width: `${journal.activities.length ? (answered / journal.activities.length) * 100 : 0}%`,
+                                    width: `${requiredActivities.length ? (answered / requiredActivities.length) * 100 : 0}%`,
                                 }}
                             />
                         </div>
@@ -553,62 +576,80 @@ export default function Journal({
                                         >
                                             <span>
                                                 {a.name}
-                                                {(scheduleById[a.id]
-                                                    ?.opens_at ||
-                                                    scheduleById[a.id]
-                                                        ?.follows_prayer) && (
-                                                    <small
-                                                        className="activity-opening"
-                                                        id={`activity-opening-${a.id}`}
-                                                    >
-                                                        {scheduleById[a.id]
-                                                            ?.available ===
-                                                        false ? (
-                                                            <LockKeyhole
-                                                                size={13}
-                                                                aria-hidden="true"
-                                                            />
-                                                        ) : null}
-                                                        {scheduleById[a.id]
-                                                            ?.opens_at ? (
-                                                            <>
-                                                                {scheduleById[
-                                                                    a.id
-                                                                ]?.available ===
-                                                                false
-                                                                    ? "Belum dapat diisi · Mulai "
-                                                                    : "Dibuka mulai "}
-                                                                {
-                                                                    scheduleById[
+                                                {isHaid &&
+                                                    a.category === "Shalat" && (
+                                                        <small className="activity-opening">
+                                                            Tidak perlu diisi ·
+                                                            Haid
+                                                        </small>
+                                                    )}
+                                                {!(
+                                                    isHaid &&
+                                                    a.category === "Shalat"
+                                                ) &&
+                                                    (scheduleById[a.id]
+                                                        ?.opens_at ||
+                                                        scheduleById[a.id]
+                                                            ?.follows_prayer) && (
+                                                        <small
+                                                            className="activity-opening"
+                                                            id={`activity-opening-${a.id}`}
+                                                        >
+                                                            {scheduleById[a.id]
+                                                                ?.available ===
+                                                            false ? (
+                                                                <LockKeyhole
+                                                                    size={13}
+                                                                    aria-hidden="true"
+                                                                />
+                                                            ) : null}
+                                                            {scheduleById[a.id]
+                                                                ?.opens_at ? (
+                                                                <>
+                                                                    {scheduleById[
                                                                         a.id
-                                                                    ].opens_at
-                                                                }{" "}
-                                                                WIB
-                                                                {scheduleById[
-                                                                    a.id
-                                                                ]
-                                                                    ?.follows_prayer &&
-                                                                    ` · Mengikuti ${scheduleById[a.id].follows_prayer}`}
-                                                            </>
-                                                        ) : scheduleById[a.id]
-                                                              ?.available ===
-                                                          false ? (
-                                                            `Menunggu pengaturan ${scheduleById[a.id].follows_prayer}`
-                                                        ) : (
-                                                            `Mengikuti ${scheduleById[a.id].follows_prayer} · Tanpa batas jam buka`
-                                                        )}
-                                                    </small>
-                                                )}
+                                                                    ]
+                                                                        ?.available ===
+                                                                    false
+                                                                        ? "Belum dapat diisi · Mulai "
+                                                                        : "Dibuka mulai "}
+                                                                    {
+                                                                        scheduleById[
+                                                                            a.id
+                                                                        ]
+                                                                            .opens_at
+                                                                    }{" "}
+                                                                    WIB
+                                                                    {scheduleById[
+                                                                        a.id
+                                                                    ]
+                                                                        ?.follows_prayer &&
+                                                                        ` · Mengikuti ${scheduleById[a.id].follows_prayer}`}
+                                                                </>
+                                                            ) : scheduleById[
+                                                                  a.id
+                                                              ]?.available ===
+                                                              false ? (
+                                                                `Menunggu pengaturan ${scheduleById[a.id].follows_prayer}`
+                                                            ) : (
+                                                                `Mengikuti ${scheduleById[a.id].follows_prayer} · Tanpa batas jam buka`
+                                                            )}
+                                                        </small>
+                                                    )}
                                             </span>
                                             <div
                                                 className="answer-buttons"
                                                 role="group"
                                                 aria-label={a.name}
                                                 aria-describedby={
-                                                    scheduleById[a.id]
+                                                    !(
+                                                        isHaid &&
+                                                        a.category === "Shalat"
+                                                    ) &&
+                                                    (scheduleById[a.id]
                                                         ?.opens_at ||
-                                                    scheduleById[a.id]
-                                                        ?.follows_prayer
+                                                        scheduleById[a.id]
+                                                            ?.follows_prayer)
                                                         ? `activity-opening-${a.id}`
                                                         : undefined
                                                 }
@@ -617,26 +658,34 @@ export default function Journal({
                                                     disabled={
                                                         disabled ||
                                                         sending ||
+                                                        (isHaid &&
+                                                            a.category ===
+                                                                "Shalat") ||
                                                         scheduleById[a.id]
                                                             ?.available ===
                                                             false
                                                     }
                                                     className={
+                                                        !(
+                                                            isHaid &&
+                                                            a.category ===
+                                                                "Shalat"
+                                                        ) &&
                                                         answers[a.id] === true
                                                             ? "selected yes"
                                                             : ""
                                                     }
-                                                    onClick={() => {
-                                                        setAnswers((prev) => ({
-                                                            ...prev,
-                                                            [a.id]: true,
-                                                        }));
-                                                        save({
-                                                            answers: {
-                                                                [a.id]: true,
-                                                            },
-                                                        });
-                                                    }}
+                                                    aria-pressed={
+                                                        !(
+                                                            isHaid &&
+                                                            a.category ===
+                                                                "Shalat"
+                                                        ) &&
+                                                        answers[a.id] === true
+                                                    }
+                                                    onClick={() =>
+                                                        toggleAnswer(a.id, true)
+                                                    }
                                                 >
                                                     <Check size={15} />
                                                     Terlaksana
@@ -645,26 +694,37 @@ export default function Journal({
                                                     disabled={
                                                         disabled ||
                                                         sending ||
+                                                        (isHaid &&
+                                                            a.category ===
+                                                                "Shalat") ||
                                                         scheduleById[a.id]
                                                             ?.available ===
                                                             false
                                                     }
                                                     className={
+                                                        !(
+                                                            isHaid &&
+                                                            a.category ===
+                                                                "Shalat"
+                                                        ) &&
                                                         answers[a.id] === false
                                                             ? "selected no"
                                                             : ""
                                                     }
-                                                    onClick={() => {
-                                                        setAnswers((prev) => ({
-                                                            ...prev,
-                                                            [a.id]: false,
-                                                        }));
-                                                        save({
-                                                            answers: {
-                                                                [a.id]: false,
-                                                            },
-                                                        });
-                                                    }}
+                                                    aria-pressed={
+                                                        !(
+                                                            isHaid &&
+                                                            a.category ===
+                                                                "Shalat"
+                                                        ) &&
+                                                        answers[a.id] === false
+                                                    }
+                                                    onClick={() =>
+                                                        toggleAnswer(
+                                                            a.id,
+                                                            false,
+                                                        )
+                                                    }
                                                 >
                                                     Belum
                                                     <span className="answer-long">
@@ -782,7 +842,7 @@ export default function Journal({
                         <ul className="checklist-summary">
                             <li>
                                 <Check size={16} />
-                                {answered} dari {journal.activities.length}{" "}
+                                {answered} dari {requiredActivities.length}{" "}
                                 kegiatan dijawab
                             </li>
                             <li>

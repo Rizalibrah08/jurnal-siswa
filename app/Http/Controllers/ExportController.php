@@ -67,7 +67,7 @@ class ExportController extends Controller
         foreach ($journals as $j) {
             foreach ($j->activities() as $a) {
                 $answer = $j->answers[$a->id] ?? null;
-                $values = [$j->student->nis, $j->student->name, $j->placement->schoolClass->name, $j->placement->halaqah->name, $j->period->name, $j->date->toDateString(), $a->name, $answer === null ? 'Belum diisi' : ($answer ? 'Terlaksana' : 'Belum terlaksana'), $j->photo_path ? 'Ada' : ($j->photo_purged_at ? 'Dihapus sesuai retensi' : 'Belum ada'), $j->testimony, $j->suggestion, $j->label()];
+                $values = [$j->student->nis, $j->student->name, $j->placement->schoolClass->name, $j->placement->halaqah->name, $j->period->name, $j->date->toDateString(), $a->name, $j->exempts($a) ? 'Haid' : ($answer === null ? 'Belum diisi' : ($answer ? 'Terlaksana' : 'Belum terlaksana')), $j->photo_path ? 'Ada' : ($j->photo_purged_at ? 'Dihapus sesuai retensi' : 'Belum ada'), $j->testimony, $j->suggestion, $j->label()];
                 foreach ($values as $col => $value) {
                     $sheet->setCellValueExplicit([$col + 1, $row], (string) $value, DataType::TYPE_STRING);
                 }
