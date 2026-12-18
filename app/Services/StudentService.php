@@ -10,12 +10,36 @@ use App\Models\Placement;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class StudentService
 {
+    /** @param Collection<int, Student> $students */
+    public function moveToGroup(Collection $students, SchoolClass|Halaqah $target): void
+    {
+        DB::transaction(function () use ($students, $target) {
+            app(JournalService::class)->materialize();
+            foreach ($students as $student) {
+                $column = $target instanceof SchoolClass ? 'class_id' : 'halaqah_id';
+                $student->update([$column => $target->id]);
+                $class = $target instanceof SchoolClass ? $target : SchoolClass::findOrFail($student->class_id);
+                $halaqah = $target instanceof Halaqah ? $target : Halaqah::findOrFail($student->halaqah_id);
+                $start = Journal::where('student_id', $student->id)->whereDate('date', today())->exists() ? today()->addDay() : today();
+                $current = $student->placements()->whereNull('ends_on')->orderByDesc('starts_on')->lockForUpdate()->first();
+                $placement = ['student_id' => $student->id, 'class_id' => $class->id, 'halaqah_id' => $halaqah->id, 'teacher_id' => $class->teacher_id, 'musyrif_id' => $halaqah->musyrif_id, 'starts_on' => $start];
+                if ($current && $current->starts_on->gte($start) && ! Journal::where('placement_id', $current->id)->exists()) {
+                    $current->update($placement);
+                } else {
+                    $current?->update(['ends_on' => $start->copy()->subDay()]);
+                    Placement::create($placement);
+                }
+            }
+        });
+    }
+
     public function save(array $data, ?Student $student = null): Student
     {
         return DB::transaction(function () use ($data, $student) {

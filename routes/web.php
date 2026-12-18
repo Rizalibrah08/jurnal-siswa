@@ -50,6 +50,8 @@ Route::middleware(['auth', 'ready'])->group(function () {
         Route::post('/petugas/{user}/reset', [AdminController::class, 'reset']);
         Route::post('/kelompok', [AdminController::class, 'group']);
         Route::put('/kelompok/{kind}/{id}', [AdminController::class, 'assign']);
+        Route::delete('/kelompok/{kind}/{id}', [AdminController::class, 'deleteGroup']);
+        Route::post('/kelompok/{kind}/{id}/pindah', [AdminController::class, 'transferGroup']);
         Route::post('/periode', [AdminController::class, 'period']);
         Route::put('/periode/{period}/retensi', [AdminController::class, 'retention']);
         Route::post('/periode/{period}/kegiatan', [AdminController::class, 'activity']);
