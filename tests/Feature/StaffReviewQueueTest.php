@@ -30,7 +30,6 @@ class StaffReviewQueueTest extends TestCase
         $journals[3]->update(['status' => 'correction']);
         $other = Journal::whereHas('placement.halaqah', fn ($query) => $query->where('musyrif_id', '!=', $musyrif->id))->firstOrFail();
         $other->update(['status' => 'pending', 'submitted_at' => now()->subDay()]);
-
         $this->actingAs($musyrif)->withSession(['role' => 'musyrif'])->get('/laporan?queue=review&status=draft')->assertOk()
             ->assertInertia(fn ($page) => $page->component('Reports')->where('review_queue_count', 2)
                 ->where('filters.queue', 'review')->where('filters.status', 'pending')->where('pagination.total', 2)

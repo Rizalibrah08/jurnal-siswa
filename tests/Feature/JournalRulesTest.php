@@ -8,6 +8,7 @@ use App\Models\Period;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\JournalService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -54,6 +55,60 @@ class JournalRulesTest extends TestCase
         $journal->student->update(['gender' => 'male']);
         $this->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'is_haid' => true])
             ->assertUnprocessable()->assertJsonValidationErrors('is_haid');
+    }
+
+    public function test_answer_can_be_cleared_without_erasing_other_answers(): void
+    {
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $activities = $journal->activities()->where('category', 'Shalat')->values();
+        $first = $activities[0]->id;
+        $second = $activities[1]->id;
+        $journal->update(['answers' => [$first => false, $second => true], 'status' => 'pending']);
+        $this->actingAs($journal->student->user)
+            ->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'answers' => [$first => null]])
+            ->assertOk()->assertJsonPath('status', 'draft');
+        $this->assertArrayNotHasKey($first, $journal->fresh()->answers);
+        $this->assertTrue($journal->fresh()->answers[$second]);
+        $this->assertArrayHasKey('answers', $journal->fresh()->missingFields());
+        $this->patchJson('/jurnal/'.$journal->id, ['version' => 1, 'answers' => [999999 => null]])
+            ->assertUnprocessable()->assertJsonValidationErrors('answers');
+    }
+
+    public function test_haid_blocks_prayer_answers_and_keeps_existing_answers(): void
+    {
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $journal->student->update(['gender' => 'female']);
+        $prayer = $journal->activities()->firstWhere('category', 'Shalat');
+        $other = $journal->activities()->firstWhere('name', 'Bakda Dhuha');
+        $journal->update(['answers' => [$prayer->id => true]]);
+        $this->actingAs($journal->student->user)
+            ->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'is_haid' => true])->assertOk();
+        foreach ([true, false, null] as $answer) {
+            $this->patchJson('/jurnal/'.$journal->id, ['version' => 1, 'answers' => [$prayer->id => $answer]])
+                ->assertUnprocessable()->assertJsonValidationErrors('answers');
+        }
+        $this->patchJson('/jurnal/'.$journal->id, ['version' => 1, 'answers' => [$other->id => false]])->assertOk();
+        $this->assertTrue($journal->fresh()->answers[$prayer->id]);
+        $this->patchJson('/jurnal/'.$journal->id, ['version' => 2, 'is_haid' => false])->assertOk();
+        $this->patchJson('/jurnal/'.$journal->id, ['version' => 3, 'answers' => [$prayer->id => null]])->assertOk();
+    }
+
+    public function test_haid_exempts_prayers_from_completeness_and_report_totals(): void
+    {
+        $this->travelTo(now()->setTime(20, 0));
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $journal->student->update(['gender' => 'female']);
+        $journal->update(['is_haid' => true, 'testimony' => 'Terisi', 'suggestion' => 'Terisi',
+            'answers' => $journal->activities()->reject(fn ($a) => $a->category === 'Shalat')->mapWithKeys(fn ($a) => [$a->id => false])->all()]);
+        $this->assertTrue($journal->fresh()->complete());
+        $this->actingAs($journal->student->user)->postJson('/jurnal/'.$journal->id.'/kirim', ['version' => 0])->assertOk();
+        $summary = app(JournalService::class)->summarize(new Collection([$journal->fresh()]));
+        foreach ($summary['activities'] as $activity) {
+            if ($activity['category'] === 'Shalat') {
+                $this->assertSame(0, $activity['total']);
+                $this->assertSame(0, $activity['unanswered']);
+            }
+        }
     }
 
     public function test_haid_changes_respect_ownership_version_and_deadline(): void

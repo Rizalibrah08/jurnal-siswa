@@ -37,10 +37,12 @@ test("wali masuk, autosave jurnal, dan PDF tersedia", async ({
     await expect(
         page.getByRole("heading", { name: "Isi jurnal harian" }),
     ).toBeVisible();
-    await page
+    const subuhNotDone = page
         .getByRole("group", { name: "Subuh", exact: true })
-        .getByRole("button", { name: /^Belum/ })
-        .click();
+        .getByRole("button", { name: /^Belum/ });
+    if ((await subuhNotDone.getAttribute("aria-pressed")) !== "true") {
+        await subuhNotDone.click();
+    }
     await expect(
         page.getByRole("status").filter({ hasText: "Tersimpan" }),
     ).toBeVisible();
@@ -207,8 +209,14 @@ test("isian kurang tetap di jurnal dan kirim berhasil kembali ke beranda", async
             .locator(".answer-buttons")
             .getByRole("button", { name: /^Belum/ });
         for (let i = 0; i < (await answers.count()); i++) {
-            await answers.nth(i).click();
-            await expect(page.locator(".save-status")).toHaveText("Tersimpan");
+            if (
+                (await answers.nth(i).getAttribute("aria-pressed")) !== "true"
+            ) {
+                await answers.nth(i).click();
+                await expect(page.locator(".save-status")).toHaveText(
+                    "Tersimpan",
+                );
+            }
         }
         await page.getByLabel("Testimoni wali").fill("");
         await page.getByLabel("Saran", { exact: true }).fill("");

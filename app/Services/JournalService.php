@@ -81,19 +81,22 @@ class JournalService
         return DB::transaction(function () use ($journal, $data) {
             $journal = Journal::lockForUpdate()->findOrFail($journal->id);
             $this->writable($journal, (int) $data['version']);
+            $before = $journal->only(['is_haid', 'answers', 'testimony', 'suggestion', 'status']);
             if (array_key_exists('is_haid', $data)) {
                 if ($data['is_haid'] && $journal->student->gender !== 'female') {
                     throw ValidationException::withMessages(['is_haid' => 'Status Haid hanya dapat diisi untuk santri perempuan.']);
                 }
                 $journal->is_haid = $data['is_haid'];
             }
-            $before = $journal->only(['answers', 'testimony', 'suggestion', 'status']);
             if (isset($data['answers'])) {
                 $allowed = $journal->activities()->keyBy('id');
                 foreach ($data['answers'] as $id => $value) {
                     $activity = $allowed->get((int) $id);
-                    if (! $activity || ! is_bool($value)) {
+                    if (! $activity || ($value !== null && ! is_bool($value))) {
                         throw ValidationException::withMessages(['answers' => 'Jawaban kegiatan tidak valid.']);
+                    }
+                    if ($journal->exempts($activity)) {
+                        throw ValidationException::withMessages(['answers' => 'Kegiatan sholat tidak dapat diisi saat status Haid aktif.']);
                     }
                     if (! $activity->availableFor($journal)) {
                         $time = $activity->openingActivityFor($journal->period)?->opens_at;
@@ -102,7 +105,15 @@ class JournalService
                             : 'Jadwal salat untuk '.$activity->name.' belum tersedia. Hubungi admin sekolah.']);
                     }
                 }
-                $journal->answers = array_replace($journal->answers ?? [], $data['answers']);
+                $answers = $journal->answers ?? [];
+                foreach ($data['answers'] as $id => $value) {
+                    if ($value === null) {
+                        unset($answers[$id]);
+                    } else {
+                        $answers[$id] = $value;
+                    }
+                }
+                $journal->answers = $answers;
             }
             foreach (['testimony', 'suggestion'] as $field) {
                 if (array_key_exists($field, $data)) {
@@ -129,7 +140,7 @@ class JournalService
             }
             $journal->version++;
             $journal->save();
-            Audit::record('Ubah jurnal', 'jurnal:'.$journal->id, ['before' => $before, 'after' => $journal->only(['answers', 'testimony', 'suggestion', 'status'])]);
+            Audit::record('Ubah jurnal', 'jurnal:'.$journal->id, ['before' => $before, 'after' => $journal->only(['is_haid', 'answers', 'testimony', 'suggestion', 'status'])]);
 
             return $journal;
         });
@@ -171,6 +182,9 @@ class JournalService
             foreach ($journal->activities() as $activity) {
                 $key = $activity->category.'|'.$activity->name;
                 $activities[$key] ??= ['name' => $activity->name, 'category' => $activity->category, 'total' => 0, 'done' => 0, 'not_done' => 0, 'unanswered' => 0];
+                if ($journal->exempts($activity)) {
+                    continue;
+                }
                 $activities[$key]['total']++;
                 $answer = $journal->answers[$activity->id] ?? null;
                 $activities[$key][$answer === null ? 'unanswered' : ($answer ? 'done' : 'not_done')]++;
@@ -209,6 +223,9 @@ class JournalService
                 }
             }
             foreach ($journal->activities() as $activity) {
+                if ($journal->exempts($activity)) {
+                    continue;
+                }
                 $row['required']++;
                 $answer = $journal->answers[$activity->id] ?? null;
                 $row['answered'] += (int) ($answer !== null);

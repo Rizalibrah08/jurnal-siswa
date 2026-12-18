@@ -44,6 +44,11 @@ class Journal extends Model
         return now()->lt($this->reopened_until ?? $this->date->copy()->setTime(23, 59));
     }
 
+    public function exempts(Activity $activity): bool
+    {
+        return $this->is_haid && $activity->category === 'Shalat';
+    }
+
     public function needsPhoto(): bool
     {
         return $this->activities()->contains(fn ($a) => $a->category === 'Murojaah' && ($this->answers[$a->id] ?? null) === true);
@@ -59,7 +64,7 @@ class Journal extends Model
     {
         $missing = [];
         $activities = $this->activities();
-        if ($activities->isEmpty() || ! $activities->every(fn ($activity) => array_key_exists($activity->id, $this->answers ?? []))) {
+        if ($activities->isEmpty() || ! $activities->every(fn ($activity) => $this->exempts($activity) || is_bool($this->answers[$activity->id] ?? null))) {
             $missing['answers'] = 'Masih ada kegiatan yang belum dijawab.';
         }
         if ($this->needsPhoto() && ! $this->photo_evidence) {

@@ -140,12 +140,14 @@ test("guru melihat perhatian hari sebelumnya dan membuka rincian tanpa hak tinja
         name: "Siswa perlu perhatian",
         exact: true,
     });
-    const student = section.getByRole("listitem").filter({
-        has: page.getByRole("heading", {
-            name: "Ali Zulfikar",
-            exact: true,
-        }),
-    });
+    const student = section
+        .getByRole("listitem")
+        .filter({
+            has: page.getByRole("heading", {
+                name: "Ali Zulfikar",
+                exact: true,
+            }),
+        });
     await expect(
         student.getByText("2 hari perlu perhatian", { exact: true }),
     ).toBeVisible();

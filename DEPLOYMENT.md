@@ -1,8 +1,59 @@
 # Pemasangan pada VPS Sumopod
 
-Panduan ini tidak menjalankan perubahan pada VPS. Gunakan Linux (contoh Ubuntu), Nginx, PHP-FPM **8.5** dan PostgreSQL 17. Arahkan domain milik sekolah ke IP VPS, lalu pasang sertifikat HTTPS. Pipeline memakai PHP 8.5 dan Node.js 24; versi PHP CLI dan FPM di VPS harus sama.
+Produksi sudah dipindahkan dari Instabox ke Sumopod pada 18 Desember 2026. Konfigurasi aktual memakai Docker seperti dijelaskan di bawah. Panduan instalasi native setelah bagian ini adalah alternatif; pipeline memakai PHP 8.5 dan Node.js 24.
 
-Untuk pembaruan otomatis, ikuti **CI/CD GitHub Actions** di bawah. Bagian instalasi manual berikut adalah alternatif, dengan tata letak direktori berbeda.
+## Produksi Sumopod
+
+Alamat aplikasi: **https://jurnalmbsks.web.id**. VPS `MBSServe` memakai Ubuntu 24.04, IP `43.173.26.108`, 2 core dan RAM 4 GB. DNS A domain menunjuk IP tersebut dengan TTL 300 detik. SSH menggunakan user `ubuntu`, port 22, dan key khusus deployment; alias lokal administrator adalah `monitoring-santri-sumopod`.
+
+Root deployment tetap `/data/home/jurnal-santri` agar tata letak data dan script deployment Docker yang sudah digunakan dapat dipertahankan. `current` menunjuk rilis aktif; `shared/.env`, `shared/storage`, dan `shared/postgres` bertahan antar-rilis. APP_KEY dan hash password pengguna dipertahankan dari Instabox. Pengguna perlu masuk kembali pada domain baru.
+
+Runtime berada di `/data/home/jurnal-santri/runtime/`: `compose.yaml`, `Dockerfile`, `nginx.conf`, dan `Caddyfile`. PHP 8.5, PostgreSQL 17, Nginx, scheduler, serta Caddy berjalan dalam container. Caddy membuka port 80/443, mengalihkan HTTP ke HTTPS, dan mengelola pembaruan sertifikat. Nginx hanya dipublikasikan ke `127.0.0.1:8080`; PostgreSQL tidak dipublikasikan. Sertifikat disimpan pada volume `jurnal-santri_caddy_data` dan konfigurasi Caddy pada `jurnal-santri_caddy_config`.
+
+Runtime Sumopod merupakan adaptasi runtime Instabox. **Jangan menimpa konfigurasi runtime Sumopod dengan `tools/instabox/`**: domain, publikasi port, dan gateway HTTPS berbeda. Deployment aplikasi melalui pipeline tidak menimpa direktori runtime.
+
+```sh
+ssh monitoring-santri-sumopod
+cd /data/home/jurnal-santri/runtime
+docker compose --env-file ../shared/.env ps
+docker compose --env-file ../shared/.env logs --tail 50 app web scheduler gateway
+docker compose --env-file ../shared/.env exec -T -w /data/home/jurnal-santri/current app php artisan schedule:list
+curl --fail https://jurnalmbsks.web.id/up
+```
+
+Jangan menampilkan `docker compose config` karena bisa memuat password; gunakan `config --quiet`. Jangan menjalankan `down --volumes` saat memperbarui aplikasi. Scheduler Sumopod aktif untuk persiapan jurnal pukul 00.01 dan retensi pukul 01.00 WIB.
+
+Environment GitHub `production` kini memakai `VPS_AUTH_MODE=key`, `DEPLOY_RUNTIME=docker`, `DEPLOY_PATH=/data/home/jurnal-santri`, dan `HEALTHCHECK_URL=https://jurnalmbsks.web.id/up`. Secrets SSH sudah diarahkan ke Sumopod dengan key deployment tersendiri. Repository variable `DEPLOY_ENABLED=true` mengaktifkan deployment dari `main` setelah pemeriksaan lolos.
+
+Pemindahan dilakukan dengan menghentikan pengisian dan scheduler Instabox sebelum backup akhir, lalu memulihkan aplikasi, PostgreSQL, storage, dan konfigurasi. Pemeriksaan membandingkan hash isi 14 tabel, ketiga file foto/logo, serta APP_KEY sebelum Sumopod dibuka untuk pengisian. HTTPS, aset frontend, login wali, dashboard, jurnal, laporan, foto privat, penolakan akses foto tanpa login, dan unduhan PDF diperiksa di server baru.
+
+Backup akhir di Instabox: `/data/home/jurnal-santri/backups/sumopod-final-20261218/`. Hak akses filesystem membatasi salinan lokal pada pengguna komputer dan SYSTEM: `C:\Users\rizal\.ssh\monitoring-santri-migration\sumopod-final-20261218.tar`. Salinan pemulihan di Sumopod: `/home/ubuntu/jurnal-migration/final/`. Semua berisi data dan konfigurasi sensitif dan harus tetap privat. Backup ini dibuat saat migrasi; backup otomatis berkala belum dipasang.
+
+VPS Instabox `monitoring-santri` dimatikan atas permintaan administrator pada 18 Desember 2026 setelah migrasi dan pemasangan panel selesai. Seluruh container lama dihentikan dengan tertib, data ditulis ke disk, kemudian mesin dimatikan; dashboard provider mengonfirmasi status **Stopped**. File dan database lama tetap disimpan, tetapi pengalihan HTTP 307 dari alamat Instabox lama sudah tidak tersedia selama mesin mati. Produksi dan panel berjalan di Sumopod. Setelah ada data baru di Sumopod, jangan membuka kembali database lama untuk penulisan atau sekadar mengembalikan DNS: pemulihan harus memakai data terbaru dari Sumopod agar tidak kehilangan perubahan.
+
+Rujukan runtime: [Docker Engine pada Ubuntu](https://docs.docker.com/engine/install/ubuntu/), [Caddy dengan Docker Compose](https://caddyserver.com/docs/running#docker-compose), dan [HTTPS otomatis Caddy](https://caddyserver.com/docs/automatic-https).
+
+## Panel pengelolaan container
+
+Portainer Community Edition 2.45.6 tersedia di **https://panel.jurnalmbsks.web.id**. Akun panel terpisah dari akun Jurnal Santri. Username administrator adalah `admin`; kredensial disimpan privat di komputer administrator pada `D:\monitoring santri\artifacts\akses-panel-sumopod.txt` dan tidak masuk Git.
+
+Sesudah login, pilih environment **Sumopod - MBSServe**, lalu **Containers** untuk melihat status, log, penggunaan resource, serta menjalankan, menghentikan, atau me-restart container. Container Jurnal Santri berada pada project `jurnal-santri`. Pembaruan kode aplikasi tetap melalui GitHub Actions; stack yang dibuat melalui Compose di luar Portainer dapat ditandai sebagai external dengan kontrol stack terbatas, sedangkan pengelolaan container tetap tersedia.
+
+Portainer berjalan sebagai project Compose terpisah di `/data/home/container-panel/`, memakai image resmi yang dipasang dengan digest tetap dan volume persisten `portainer_data`. Batas memory 512 MB dan CPU 0,5 core. Akses langsung port 9000 hanya mendengarkan `127.0.0.1`; akses publik melalui Caddy dan HTTPS. Port agent 8000 dan HTTPS internal 9443 tidak dipublikasikan. Panel menggunakan socket Docker lokal untuk mengelola host, sehingga akun admin panel memiliki kendali penuh atas container dan volume.
+
+```sh
+ssh monitoring-santri-sumopod
+cd /data/home/container-panel
+docker compose config --quiet
+docker compose ps
+docker compose logs --tail 50 portainer
+```
+
+Konfigurasi awal panel dan konfigurasi gateway sebelum panel ditambahkan berada di `/data/home/container-panel/backups/`. Direktori ini memuat konfigurasi privat; data akun dan pengaturan aktif berada pada volume `portainer_data`. Saat mengganti versi Portainer, cadangkan volume tersebut terlebih dahulu dan pertahankan volumenya saat mengganti container.
+
+Pemasangan memverifikasi penolakan API tanpa autentikasi, login admin, visibilitas kelima container aplikasi, log, metrik resource, serta pembuatan/start/stop/penghapusan container percobaan tanpa menyentuh container aplikasi. Rujukan: [instalasi resmi Portainer CE](https://docs.portainer.io/start/install-ce/server/docker/linux).
+
+Untuk pembaruan aplikasi otomatis, ikuti **CI/CD GitHub Actions** di bawah. Bagian instalasi manual berikut adalah alternatif, dengan tata letak direktori berbeda.
 
 ## Konfigurasi aplikasi
 
@@ -202,7 +253,9 @@ Endpoint `/up` memeriksa boot Laravel; ini bukan pemeriksaan lengkap login, quer
 
 Rujukan: [GitHub Actions deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments), [Laravel deployment](https://laravel.com/php/docs/13.x/deployment).
 
-## Deployment Instabox saat ini
+## Riwayat deployment Instabox
+
+Bagian ini mencatat konfigurasi sebelum migrasi. Produksi saat ini berada di Sumopod; konfigurasi GitHub dan layanan lama sudah berubah sesuai bagian Produksi Sumopod di atas.
 
 Repository `Rizalibrah08/jurnal-siswa` memakai root aplikasi langsung. Mesin Instabox bernama `monitoring-santri`, dengan deployment root `/data/home/jurnal-santri`. Aplikasi tersedia di `https://8080-agriiqof4ymytruaq7hroydd5i.instabox.tech`. SSH menuju gateway `ssh.instabox.sh:2222`, menggunakan token sebagai username. Token disimpan sebagai secret `VPS_USER`; tidak ada private key atau password yang dibutuhkan gateway ini. Key SSH biasa yang dibuat lokal tidak digunakan untuk mode ini.
 
