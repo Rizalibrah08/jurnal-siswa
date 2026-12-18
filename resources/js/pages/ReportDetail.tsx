@@ -81,6 +81,7 @@ export default function ReportDetail({ journal }: { journal: Journal }) {
                 >
                     {journal.label}
                 </Badge>
+                {journal.is_haid && <Badge tone="amber">Haid</Badge>}
             </div>
             <p className="muted text-sm mb-6">
                 Jawaban wali diperbarui otomatis. Pembaruan dijeda selama

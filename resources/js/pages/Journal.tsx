@@ -17,6 +17,7 @@ import { Badge, Field, Layout, Modal, PageHeading } from "../components/UI";
 import type { Activity, Journal as JournalData, Shared } from "../types";
 
 type Changes = {
+    is_haid?: boolean;
     answers?: Record<string, boolean>;
     testimony?: string;
     suggestion?: string;
@@ -34,6 +35,7 @@ export default function Journal({
     );
     const journalRef = useRef(initial);
     const [answers, setAnswers] = useState(initial.answers ?? {});
+    const [isHaid, setIsHaid] = useState(initial.is_haid);
     const [testimony, setTestimony] = useState(initial.testimony ?? "");
     const [suggestion, setSuggestion] = useState(initial.suggestion ?? "");
     const [saving, setSaving] = useState(false);
@@ -57,6 +59,7 @@ export default function Journal({
         setJournal(initial);
         setActivitySchedule(initial.activities);
         setAnswers(initial.answers ?? {});
+        setIsHaid(initial.is_haid);
         setTestimony(initial.testimony ?? "");
         setSuggestion(initial.suggestion ?? "");
         failed.current = false;
@@ -453,7 +456,12 @@ export default function Journal({
                                     className="text-link"
                                     onClick={() =>
                                         save(
-                                            { answers, testimony, suggestion },
+                                            {
+                                                answers,
+                                                testimony,
+                                                suggestion,
+                                                is_haid: isHaid,
+                                            },
                                             true,
                                         )
                                     }
@@ -480,6 +488,28 @@ export default function Journal({
             )}
             <div className="journal-content-grid">
                 <div>
+                    {journal.student.gender === "female" && (
+                        <section className="card mb-6">
+                            <h2 className="mb-4">Status harian</h2>
+                            <label className="checkbox-label">
+                                <input
+                                    type="checkbox"
+                                    checked={isHaid}
+                                    disabled={disabled || sending}
+                                    onChange={(event) => {
+                                        const checked = event.target.checked;
+                                        setIsHaid(checked);
+                                        save({ is_haid: checked });
+                                    }}
+                                />
+                                Haid
+                            </label>
+                            <p className="muted text-sm mt-3">
+                                Status ini dicatat untuk hari ini dan tidak
+                                mengubah kelengkapan kegiatan.
+                            </p>
+                        </section>
+                    )}
                     <section className="card mb-6">
                         <div className="section-heading">
                             <h2>Kegiatan hari ini</h2>

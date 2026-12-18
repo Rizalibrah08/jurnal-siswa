@@ -28,6 +28,62 @@ class JournalRulesTest extends TestCase
         $this->get('/masuk')->assertOk()->assertInertia(fn ($page) => $page->component('Login')->has('classes')->has('students'));
     }
 
+    public function test_haid_is_saved_for_female_students_without_changing_completeness(): void
+    {
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $journal->student->update(['gender' => 'female']);
+        $missing = $journal->missingFields();
+        $this->actingAs($journal->student->user)
+            ->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'is_haid' => true])
+            ->assertOk()->assertJsonPath('is_haid', true)->assertJsonPath('status', 'draft');
+        $this->assertSame($missing, $journal->fresh()->missingFields());
+        $this->actingAs(User::whereJsonContains('roles', 'admin')->first())
+            ->withSession(['role' => 'admin'])->get('/beranda')
+            ->assertInertia(fn ($page) => $page->where('dashboard_summary.haid', 1));
+        $this->actingAs($journal->student->user)->withSession(['role' => 'wali'])
+            ->patchJson('/jurnal/'.$journal->id, ['version' => 1, 'is_haid' => false])
+            ->assertOk()->assertJsonPath('is_haid', false);
+    }
+
+    public function test_haid_cannot_be_set_for_male_or_unspecified_students(): void
+    {
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $this->actingAs($journal->student->user)
+            ->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'is_haid' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors('is_haid');
+        $journal->student->update(['gender' => 'male']);
+        $this->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'is_haid' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors('is_haid');
+    }
+
+    public function test_haid_changes_respect_ownership_version_and_deadline(): void
+    {
+        $journal = Journal::whereDate('date', today())->firstOrFail();
+        $journal->student->update(['gender' => 'female']);
+        $other = Student::where('id', '!=', $journal->student_id)->firstOrFail();
+        $this->actingAs($other->user)
+            ->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'is_haid' => true])->assertForbidden();
+        $this->actingAs($journal->student->user)
+            ->patchJson('/jurnal/'.$journal->id, ['version' => 9, 'is_haid' => true])->assertStatus(409);
+        $this->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'is_haid' => 'invalid'])
+            ->assertUnprocessable()->assertJsonValidationErrors('is_haid');
+        $this->travelTo(now()->setTime(23, 59));
+        $this->patchJson('/jurnal/'.$journal->id, ['version' => 0, 'is_haid' => true])->assertStatus(423);
+        $this->assertFalse($journal->fresh()->is_haid);
+    }
+
+    public function test_admin_can_set_gender_and_invalid_gender_is_rejected(): void
+    {
+        $student = Student::firstOrFail();
+        $data = ['nis' => $student->nis, 'name' => $student->name, 'birth_date' => $student->birth_date->toDateString(),
+            'class_id' => $student->class_id, 'halaqah_id' => $student->halaqah_id, 'active' => true, 'gender' => 'female'];
+        $this->actingAs(User::whereJsonContains('roles', 'admin')->first())
+            ->withSession(['role' => 'admin'])->put('/admin/murid/'.$student->id, $data)->assertSessionHasNoErrors();
+        $this->assertSame('female', $student->fresh()->gender);
+        $this->put('/admin/murid/'.$student->id, [...$data, 'gender' => 'invalid'])->assertSessionHasErrors('gender');
+        $this->assertSame('female', $student->fresh()->gender);
+    }
+
     public function test_wali_login_uses_class_student_and_birth_date(): void
     {
         $student = Student::first();

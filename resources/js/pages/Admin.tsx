@@ -446,6 +446,7 @@ function StudentForm({
         nis: student?.nis ?? "",
         name: student?.name ?? "",
         birth_date: student?.birth_date ?? "",
+        gender: student?.gender ?? "",
         class_id: String(student?.class_id ?? ""),
         halaqah_id: String(student?.halaqah_id ?? ""),
         active: student?.active ?? true,
@@ -487,6 +488,17 @@ function StudentForm({
                     value={f.data.birth_date}
                     onChange={(e) => f.setData("birth_date", e.target.value)}
                 />
+            </Field>
+            <Field label="Jenis kelamin">
+                <select
+                    aria-label="Jenis kelamin"
+                    value={f.data.gender}
+                    onChange={(e) => f.setData("gender", e.target.value)}
+                >
+                    <option value="">Jenis kelamin belum diatur</option>
+                    <option value="male">Laki-laki</option>
+                    <option value="female">Perempuan</option>
+                </select>
             </Field>
             <Field label="Kelas *">
                 <select

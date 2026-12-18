@@ -16,6 +16,7 @@ export interface Group {
     musyrif?: User;
 }
 export interface Student {
+    gender?: "male" | "female" | null;
     id: number;
     nis: string;
     name: string;
@@ -53,6 +54,7 @@ export interface Period {
     enrollments: Enrollment[];
 }
 export interface Journal {
+    is_haid: boolean;
     missing_fields: Record<string, string>;
     id: number;
     date: string;
@@ -95,6 +97,7 @@ export interface Shared {
 }
 export interface ReportProps {
     dashboard_summary?: {
+        haid: number;
         range: "daily" | "weekly" | "monthly";
         anchor_date: string;
         start_date: string;

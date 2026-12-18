@@ -41,7 +41,7 @@ class AdminController extends Controller
 
     private function studentRules(?Student $student = null): array
     {
-        return ['nis' => ['required', 'string', 'max:50', Rule::unique('students')->ignore($student?->id)], 'name' => 'required|string|max:150', 'birth_date' => 'required|date|before:today', 'class_id' => 'required|exists:school_classes,id', 'halaqah_id' => 'required|exists:halaqahs,id', 'active' => 'required|boolean'];
+        return ['gender' => 'sometimes|nullable|in:male,female', 'nis' => ['required', 'string', 'max:50', Rule::unique('students')->ignore($student?->id)], 'name' => 'required|string|max:150', 'birth_date' => 'required|date|before:today', 'class_id' => 'required|exists:school_classes,id', 'halaqah_id' => 'required|exists:halaqahs,id', 'active' => 'required|boolean'];
     }
 
     public function student(Request $request, ?Student $student = null)

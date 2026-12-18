@@ -74,6 +74,7 @@ class JournalController extends Controller
                 'date_label' => $range === 'daily' ? $end->translatedFormat('l, d F Y') : $start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y'),
                 'total' => $totals['total'], 'complete' => $totals['complete'], 'sent' => $totals['sent'],
                 'students' => $summaryJournals->pluck('student_id')->unique()->count(),
+                'haid' => $summaryJournals->where('is_haid', true)->count(),
             ];
         }
         $teacherReport = $request->is('laporan') && session('role', $request->user()->roles[0]) === 'wali_kelas';
@@ -127,7 +128,7 @@ class JournalController extends Controller
     public function save(Request $request, Journal $journal)
     {
         $this->owner($request, $journal);
-        $data = $request->validate(['version' => 'required|integer|min:0', 'answers' => 'sometimes|array|max:100', 'answers.*' => 'boolean', 'testimony' => 'sometimes|nullable|string|max:5000', 'suggestion' => 'sometimes|nullable|string|max:5000']);
+        $data = $request->validate(['is_haid' => 'sometimes|required|boolean', 'version' => 'required|integer|min:0', 'answers' => 'sometimes|array|max:100', 'answers.*' => 'boolean', 'testimony' => 'sometimes|nullable|string|max:5000', 'suggestion' => 'sometimes|nullable|string|max:5000']);
 
         return response()->json($this->service->payload($this->service->save($journal, $data)));
     }

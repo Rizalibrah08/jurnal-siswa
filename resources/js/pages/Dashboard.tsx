@@ -122,6 +122,7 @@ export default function Dashboard({
                             Jurnal hari ini:{" "}
                             {current?.complete ? "Lengkap" : "Tidak lengkap"}
                         </p>
+                        {current?.is_haid && <Badge tone="amber">Haid</Badge>}
                         <small>
                             {current
                                 ? `Batas pengisian: ${current.deadline}`
@@ -373,6 +374,18 @@ export default function Dashboard({
                 </section>
                 <div className="dashboard-side">
                     <section className="card">
+                        <h2>Status Haid</h2>
+                        <div className="big-stat">
+                            <strong>{dashboard_summary?.haid ?? 0}</strong>
+                            <span>
+                                {range === "daily" ? "santri" : "jurnal harian"}
+                            </span>
+                        </div>
+                        <p className="muted text-sm">
+                            Sesuai rentang tanggal terpilih.
+                        </p>
+                    </section>
+                    <section className="card">
                         <h2>Laporan terkirim</h2>
                         <div className="big-stat">
                             <strong>{sent}</strong>
@@ -445,6 +458,9 @@ export default function Dashboard({
                                     >
                                         {j.label}
                                     </Badge>
+                                    {j.is_haid && (
+                                        <Badge tone="amber">Haid</Badge>
+                                    )}
                                     <ArrowUpRight size={16} />
                                 </Link>
                             ))}

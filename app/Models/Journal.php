@@ -12,7 +12,7 @@ class Journal extends Model
 
     protected function casts(): array
     {
-        return ['date' => 'date', 'answers' => 'array', 'photo_evidence' => 'boolean', 'reopened_until' => 'datetime', 'submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'photo_purged_at' => 'datetime'];
+        return ['is_haid' => 'boolean', 'date' => 'date', 'answers' => 'array', 'photo_evidence' => 'boolean', 'reopened_until' => 'datetime', 'submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'photo_purged_at' => 'datetime'];
     }
 
     public function student()

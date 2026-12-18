@@ -81,6 +81,12 @@ class JournalService
         return DB::transaction(function () use ($journal, $data) {
             $journal = Journal::lockForUpdate()->findOrFail($journal->id);
             $this->writable($journal, (int) $data['version']);
+            if (array_key_exists('is_haid', $data)) {
+                if ($data['is_haid'] && $journal->student->gender !== 'female') {
+                    throw ValidationException::withMessages(['is_haid' => 'Status Haid hanya dapat diisi untuk santri perempuan.']);
+                }
+                $journal->is_haid = $data['is_haid'];
+            }
             $before = $journal->only(['answers', 'testimony', 'suggestion', 'status']);
             if (isset($data['answers'])) {
                 $allowed = $journal->activities()->keyBy('id');
