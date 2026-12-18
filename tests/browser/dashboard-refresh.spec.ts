@@ -1,5 +1,16 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { openPrayerSchedule } from "./schedule-fixture";
+
+const sentCount = (page: Page) =>
+    page
+        .locator("section.card")
+        .filter({
+            has: page.getByRole("heading", {
+                name: "Laporan terkirim",
+                exact: true,
+            }),
+        })
+        .locator(".big-stat strong");
 
 test("ringkasan petugas mengikuti autosave dan pengiriman wali tanpa kehilangan filter", async ({
     page,
@@ -77,9 +88,7 @@ test("ringkasan petugas mengikuti autosave dan pengiriman wali tanpa kehilangan 
                         .locator("strong")
                         .innerText(),
                 ),
-                sent: Number(
-                    await staff.locator(".big-stat strong").innerText(),
-                ),
+                sent: Number(await sentCount(staff).innerText()),
             });
         }
         const teacher = staffPages[2];
@@ -104,9 +113,7 @@ test("ringkasan petugas mengikuti autosave dan pengiriman wali tanpa kehilangan 
             await expect(
                 staff.page.locator(".chart-legend p").first().locator("strong"),
             ).toHaveText(String(staff.complete + 1), { timeout: 12000 });
-            await expect(staff.page.locator(".big-stat strong")).toHaveText(
-                String(staff.sent),
-            );
+            await expect(sentCount(staff.page)).toHaveText(String(staff.sent));
         }
         await expect(
             teacher.page.getByLabel("Tanggal acuan", { exact: true }),
@@ -127,7 +134,7 @@ test("ringkasan petugas mengikuti autosave dan pengiriman wali tanpa kehilangan 
             page.getByRole("dialog", { name: "Laporan berhasil dikirim" }),
         ).toBeVisible();
         for (const staff of staffPages) {
-            await expect(staff.page.locator(".big-stat strong")).toHaveText(
+            await expect(sentCount(staff.page)).toHaveText(
                 String(staff.sent + 1),
                 { timeout: 12000 },
             );
