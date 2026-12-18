@@ -199,10 +199,29 @@ class JournalController extends Controller
         if (! $image) {
             throw ValidationException::withMessages(['photo' => 'Foto tidak dapat dibaca.']);
         }
+        $scale = min(1, 1600 / max($info[0], $info[1]));
+        $width = max(1, (int) round($info[0] * $scale));
+        $height = max(1, (int) round($info[1] * $scale));
+        $compressed = imagecreatetruecolor($width, $height);
+        if (! $compressed) {
+            abort(503, 'Foto belum dapat diproses. Coba unggah kembali.');
+        }
+        imagefill($compressed, 0, 0, imagecolorallocate($compressed, 255, 255, 255));
+        if (! imagecopyresampled($compressed, $image, 0, 0, 0, 0, $width, $height, $info[0], $info[1])) {
+            abort(503, 'Foto belum dapat diproses. Coba unggah kembali.');
+        }
         // Re-encode pixels to strip EXIF and location metadata before storing privately.
         ob_start();
-        imagejpeg($image, null, 85);
-        $bytes = ob_get_clean();
+        try {
+            $encoded = imagejpeg($compressed, null, 75);
+            $bytes = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        unset($image, $compressed);
+        if (! $encoded || ! is_string($bytes) || $bytes === '') {
+            abort(503, 'Foto belum dapat diproses. Coba unggah kembali.');
+        }
         $path = 'photos/'.Str::uuid().'.jpg';
         try {
             $updated = DB::transaction(function () use ($journal, $request, $path, $bytes) {
