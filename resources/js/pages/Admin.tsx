@@ -58,6 +58,7 @@ export default function Admin(props: Props) {
         props;
     const [modal, setModal] = useState<string | null>(null);
     const [editing, setEditing] = useState<Student | undefined>();
+    const [editingStaff, setEditingStaff] = useState<User | undefined>();
     const [search, setSearch] = useState("");
     const titles: Record<string, [string, string]> = {
         murid: [
@@ -113,7 +114,10 @@ export default function Admin(props: Props) {
                 {section === "petugas" && (
                     <button
                         className="button compact"
-                        onClick={() => setModal("staff")}
+                        onClick={() => {
+                            setEditingStaff(undefined);
+                            setModal("staff");
+                        }}
                     >
                         <Plus size={18} />
                         Tambah petugas
@@ -261,6 +265,16 @@ export default function Admin(props: Props) {
                                             <button
                                                 className="text-link"
                                                 onClick={() => {
+                                                    setEditingStaff(s);
+                                                    setModal("staff");
+                                                }}
+                                            >
+                                                <Pencil size={15} />
+                                                Ubah
+                                            </button>
+                                            <button
+                                                className="text-link ml-4"
+                                                onClick={() => {
                                                     if (
                                                         confirm(
                                                             `Reset password ${s.name}? Semua sesi akun ini akan dikeluarkan.`,
@@ -313,9 +327,9 @@ export default function Admin(props: Props) {
                     <div className="alert green lg:col-span-2">
                         <p>
                             Petugas yang ditugaskan langsung dapat mengakses
-                            seluruh laporan kelas atau halaqoh tersebut, termasuk
-                            laporan sebelumnya. Petugas lama tidak lagi memiliki
-                            akses setelah penugasan dialihkan.
+                            seluruh laporan kelas atau halaqoh tersebut,
+                            termasuk laporan sebelumnya. Petugas lama tidak lagi
+                            memiliki akses setelah penugasan dialihkan.
                         </p>
                     </div>
                 </div>
@@ -396,7 +410,9 @@ export default function Admin(props: Props) {
                     title={
                         {
                             student: editing ? "Ubah murid" : "Tambah murid",
-                            staff: "Tambah petugas",
+                            staff: editingStaff
+                                ? "Ubah petugas"
+                                : "Tambah petugas",
                             group: "Tambah kelas / halaqoh",
                             period: "Buat periode",
                             import: "Impor data murid",
@@ -413,7 +429,10 @@ export default function Admin(props: Props) {
                         />
                     )}
                     {modal === "staff" && (
-                        <StaffForm onDone={() => setModal(null)} />
+                        <StaffForm
+                            staff={editingStaff}
+                            onDone={() => setModal(null)}
+                        />
                     )}
                     {modal === "group" && (
                         <GroupForm
@@ -541,13 +560,21 @@ function StudentForm({
         </form>
     );
 }
-function StaffForm({ onDone }: { onDone: () => void }) {
-    const f = useForm({ name: "", username: "", roles: ["musyrif"] as Role[] });
+function StaffForm({ staff, onDone }: { staff?: User; onDone: () => void }) {
+    const f = useForm({
+        name: staff?.name ?? "",
+        username: staff?.username ?? "",
+        roles: staff?.roles ?? (["musyrif"] as Role[]),
+    });
     return (
         <form
             onSubmit={(e) => {
                 e.preventDefault();
-                f.post("/admin/petugas", { onSuccess: onDone });
+                if (staff) {
+                    f.put(`/admin/petugas/${staff.id}`, { onSuccess: onDone });
+                } else {
+                    f.post("/admin/petugas", { onSuccess: onDone });
+                }
             }}
         >
             <FormErrors errors={f.errors} />
@@ -588,11 +615,20 @@ function StaffForm({ onDone }: { onDone: () => void }) {
                     </label>
                 ))}
             </fieldset>
-            <p className="alert green text-sm">
-                Sistem membuat password sementara. Pengguna wajib menggantinya
-                saat pertama masuk.
-            </p>
-            <Submit processing={f.processing}>Buat akun</Submit>
+            {staff ? (
+                <p className="alert green text-sm">
+                    Password tetap sama. Jika peran diubah, sesi lain akun ini
+                    akan dikeluarkan dan petugas perlu masuk kembali.
+                </p>
+            ) : (
+                <p className="alert green text-sm">
+                    Sistem membuat password sementara. Pengguna wajib
+                    menggantinya saat pertama masuk.
+                </p>
+            )}
+            <Submit processing={f.processing}>
+                {staff ? "Simpan perubahan" : "Buat akun"}
+            </Submit>
         </form>
     );
 }

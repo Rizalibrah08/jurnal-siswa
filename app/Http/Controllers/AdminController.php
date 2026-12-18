@@ -61,6 +61,54 @@ class AdminController extends Controller
         return back()->with('success', 'Akun petugas dibuat. Catat password sementara berikut.')->with('temporary_password', $password);
     }
 
+    public function updateStaff(Request $request, User $user): RedirectResponse
+    {
+        abort_if($user->hasRole('wali'), 403);
+        $data = $request->validate([
+            'name' => 'required|string|max:150',
+            'username' => ['required', 'alpha_dash', 'max:80', Rule::unique('users', 'username')->ignore($user)],
+            'roles' => 'required|array|min:1',
+            'roles.*' => 'required|distinct|in:admin,musyrif,wali_kelas',
+        ], [
+            'name.required' => 'Nama lengkap wajib diisi.',
+            'name.max' => 'Nama lengkap maksimal 150 karakter.',
+            'username.required' => 'Username wajib diisi.',
+            'username.alpha_dash' => 'Username hanya boleh berisi huruf, angka, tanda hubung, dan garis bawah.',
+            'username.max' => 'Username maksimal 80 karakter.',
+            'username.unique' => 'Username sudah digunakan akun lain.',
+            'roles.required' => 'Pilih minimal satu peran petugas.',
+            'roles.array' => 'Pilihan peran petugas tidak valid.',
+            'roles.min' => 'Pilih minimal satu peran petugas.',
+            'roles.*.required' => 'Pilihan peran petugas tidak valid.',
+            'roles.*.distinct' => 'Peran petugas tidak boleh berulang.',
+            'roles.*.in' => 'Pilihan peran petugas tidak valid.',
+        ]);
+
+        if ($user->is($request->user()) && ! in_array('admin', $data['roles'], true)) {
+            throw ValidationException::withMessages(['roles' => 'Peran admin pada akun sendiri tidak dapat dihapus.']);
+        }
+        if (! in_array('wali_kelas', $data['roles'], true) && SchoolClass::where('teacher_id', $user->id)->exists()) {
+            throw ValidationException::withMessages(['roles' => 'Pindahkan penugasan kelas terlebih dahulu sebelum menghapus peran wali kelas.']);
+        }
+        if (! in_array('musyrif', $data['roles'], true) && Halaqah::where('musyrif_id', $user->id)->exists()) {
+            throw ValidationException::withMessages(['roles' => 'Pindahkan penugasan halaqoh terlebih dahulu sebelum menghapus peran musyrif.']);
+        }
+
+        DB::transaction(function () use ($request, $user, $data) {
+            $before = $user->only('name', 'username', 'roles');
+            $user->update($data);
+            if ($user->wasChanged('roles')) {
+                DB::table('sessions')->where('user_id', $user->id)->where('id', '!=', $request->session()->getId())->delete();
+                if ($user->is($request->user()) && ! in_array($request->session()->get('role'), $data['roles'], true)) {
+                    $request->session()->put('role', 'admin');
+                }
+            }
+            Audit::record('Ubah petugas', 'akun:'.$user->id, ['before' => $before, 'after' => $user->only('name', 'username', 'roles')]);
+        });
+
+        return back()->with('success', 'Data petugas berhasil diperbarui.');
+    }
+
     public function reset(Request $request, User $user)
     {
         abort_if($user->hasRole('wali'), 403);

@@ -46,6 +46,7 @@ Route::middleware(['auth', 'ready'])->group(function () {
         Route::post('/murid', [AdminController::class, 'student']);
         Route::put('/murid/{student}', [AdminController::class, 'student']);
         Route::post('/petugas', [AdminController::class, 'staff']);
+        Route::put('/petugas/{user}', [AdminController::class, 'updateStaff']);
         Route::post('/petugas/{user}/reset', [AdminController::class, 'reset']);
         Route::post('/kelompok', [AdminController::class, 'group']);
         Route::put('/kelompok/{kind}/{id}', [AdminController::class, 'assign']);
