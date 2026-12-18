@@ -59,6 +59,10 @@ Pengembangan tampilan: `npm run dev` pada terminal terpisah. Jika Vite berhenti 
 
 Untuk **wali kelas**, Laporan Siswa menampilkan satu ringkasan per siswa: jumlah hari lengkap, laporan terkirim, dan kegiatan terlaksana. Gunakan pencarian nama/NIS atau saringan isian belum lengkap, lalu pilih Lihat rincian untuk membaca jurnal per tanggal. Rekap kegiatan kelas tersedia pada tab terpisah. Semua angka mengikuti periode/tanggal/status yang dipilih.
 
+Tab **Perlu perhatian** menampilkan siswa dengan laporan hari sebelumnya yang belum dikirim atau masih perlu koreksi, beserta jumlah hari dan tautan ke laporan pertama yang perlu ditindaklanjuti. Isian hari ini tidak dihitung. Daftar mengikuti filter laporan dan tidak memberi guru hak untuk mengubah atau meninjau jurnal.
+
+Untuk **musyrif**, tab **Perlu ditinjau** berisi laporan terkirim berstatus Menunggu tinjauan, diurutkan dari waktu pengiriman terlama. Tombol Tinjau membuka rincian dan formulir tinjauan yang sudah ada. Setelah ditinjau atau diminta koreksi, laporan tidak lagi berada dalam antrean. Filter kelompok/tanggal/periode tetap berlaku dan akses mengikuti penugasan saat ini.
+
 ## Logo sekolah
 
 Buka **Admin > Pengaturan sekolah**, pilih PNG/JPEG/WebP maksimal 2 MB, lalu tekan **Simpan logo**. Pratinjau tersedia sebelum menyimpan. Logo menggantikan tanda JS di login dan menu aplikasi. Akses 5 klik logo tetap berlaku. Tombol **Gunakan logo bawaan** mengembalikan tanda JS.

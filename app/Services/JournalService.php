@@ -185,11 +185,13 @@ class JournalService
     public function summarizeStudents(Collection $journals): array
     {
         $students = [];
+        $today = today();
         foreach ($journals as $journal) {
             $id = $journal->student_id;
             $students[$id] ??= ['id' => $id, 'name' => $journal->student->name, 'nis' => $journal->student->nis,
                 'class_names' => [], 'halaqah_names' => [], 'total' => 0, 'complete' => 0, 'sent' => 0, 'corrections' => 0,
-                'done' => 0, 'answered' => 0, 'required' => 0];
+                'done' => 0, 'answered' => 0, 'required' => 0,
+                'attention' => ['total' => 0, 'unsent' => 0, 'corrections' => 0, 'first_date' => null, 'journal_id' => null]];
             $row = &$students[$id];
             $row['total']++;
             $row['complete'] += (int) $journal->complete();
@@ -197,6 +199,15 @@ class JournalService
             $row['corrections'] += (int) ($journal->status === 'correction');
             $row['class_names'][] = $journal->placement->schoolClass->name;
             $row['halaqah_names'][] = $journal->placement->halaqah->name;
+            if ($journal->date->lt($today) && in_array($journal->status, ['draft', 'correction'], true)) {
+                $row['attention']['total']++;
+                $row['attention'][$journal->status === 'draft' ? 'unsent' : 'corrections']++;
+                $date = $journal->date->toDateString();
+                if ($row['attention']['first_date'] === null || $date < $row['attention']['first_date']) {
+                    $row['attention']['first_date'] = $date;
+                    $row['attention']['journal_id'] = $journal->id;
+                }
+            }
             foreach ($journal->activities() as $activity) {
                 $row['required']++;
                 $answer = $journal->answers[$activity->id] ?? null;

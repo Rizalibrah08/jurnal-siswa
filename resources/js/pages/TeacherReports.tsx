@@ -11,6 +11,7 @@ import {
     UsersRound,
 } from "lucide-react";
 import { Badge, Empty, Layout, PageHeading } from "../components/UI";
+import StudentAttentionList from "../components/StudentAttentionList";
 import type { Journal, ReportProps, StudentReportSummary } from "../types";
 
 const dateLabel = (date: string, full = false) =>
@@ -282,6 +283,20 @@ export default function TeacherReports({
             >
                 <button
                     role="tab"
+                    aria-selected={view === "attention"}
+                    className={view === "attention" ? "active" : ""}
+                    onClick={() => setView("attention")}
+                >
+                    Perlu perhatian (
+                    {
+                        students.filter(
+                            (student) => student.attention.total > 0,
+                        ).length
+                    }
+                    )
+                </button>
+                <button
+                    role="tab"
                     aria-selected={view === "students"}
                     className={view === "students" ? "active" : ""}
                     onClick={() => setView("students")}
@@ -298,7 +313,9 @@ export default function TeacherReports({
                 </button>
             </div>
 
-            {view === "recap" ? (
+            {view === "attention" ? (
+                <StudentAttentionList students={students} />
+            ) : view === "recap" ? (
                 <TeacherRecap activities={summary?.activities ?? []} />
             ) : selected ? (
                 <section

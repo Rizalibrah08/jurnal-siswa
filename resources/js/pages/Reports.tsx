@@ -8,6 +8,9 @@ import {
 } from "lucide-react";
 import { Badge, Empty, Layout, PageHeading } from "../components/UI";
 import JournalProgress from "../components/JournalProgress";
+import ReviewQueueCards, {
+    submissionLabel,
+} from "../components/ReviewQueueCards";
 import type { ReportProps, Shared } from "../types";
 
 export default function Reports({
@@ -17,16 +20,34 @@ export default function Reports({
     filters,
     pagination,
     summary,
+    review_queue_count,
 }: ReportProps) {
     const { auth } = usePage<Shared>().props;
     const wali = auth.role === "wali";
+    const musyrif = auth.role === "musyrif";
+    const queueActive = musyrif && filters.queue === "review";
     const path = "/laporan";
     const [view, setView] = useState("daily");
     function filter(key: string, value: string) {
         const next = { ...filters, [key]: value };
+        if (key === "status") delete next.queue;
         Object.keys(next).forEach((key) => {
             if (!next[key]) delete next[key];
         });
+        router.get(path, next, { preserveState: true, preserveScroll: true });
+    }
+    function showView(nextView: "daily" | "recap" | "queue") {
+        setView(nextView === "recap" ? "recap" : "daily");
+        const next = { ...filters };
+        if (nextView === "queue") {
+            next.queue = "review";
+            next.status = "pending";
+        } else if (queueActive) {
+            delete next.queue;
+            delete next.status;
+        } else {
+            return;
+        }
         router.get(path, next, { preserveState: true, preserveScroll: true });
     }
     const query = new URLSearchParams(filters).toString();
@@ -158,11 +179,23 @@ export default function Reports({
                 role="tablist"
                 aria-label="Tampilan laporan"
             >
+                {musyrif && (
+                    <button
+                        role="tab"
+                        aria-selected={queueActive && view === "daily"}
+                        className={
+                            queueActive && view === "daily" ? "active" : ""
+                        }
+                        onClick={() => showView("queue")}
+                    >
+                        Perlu ditinjau ({review_queue_count ?? 0})
+                    </button>
+                )}
                 <button
                     role="tab"
-                    aria-selected={view === "daily"}
-                    className={view === "daily" ? "active" : ""}
-                    onClick={() => setView("daily")}
+                    aria-selected={view === "daily" && !queueActive}
+                    className={view === "daily" && !queueActive ? "active" : ""}
+                    onClick={() => showView("daily")}
                 >
                     Hasil harian
                 </button>
@@ -170,7 +203,7 @@ export default function Reports({
                     role="tab"
                     aria-selected={view === "recap"}
                     className={view === "recap" ? "active" : ""}
-                    onClick={() => setView("recap")}
+                    onClick={() => showView("recap")}
                 >
                     Rekap periode
                 </button>
@@ -226,15 +259,34 @@ export default function Reports({
             ) : (
                 <>
                     <div className="section-heading mb-4">
-                        <h2>Hasil pengisian harian</h2>
+                        <h2>
+                            {queueActive
+                                ? "Antrean tinjauan"
+                                : "Hasil pengisian harian"}
+                        </h2>
                         <span className="muted text-sm">
                             {pagination.total} laporan
                         </span>
                     </div>
+                    {queueActive && (
+                        <p className="muted text-sm mb-4">
+                            Laporan terkirim yang belum ditinjau, dari
+                            pengiriman terlama. Pilih Tinjau untuk memeriksa
+                            laporan.
+                        </p>
+                    )}
                     {!journals.length ? (
                         <section className="card">
-                            <Empty title="Belum ada laporan">
-                                Tidak ada hasil pengisian sesuai filter.
+                            <Empty
+                                title={
+                                    queueActive
+                                        ? "Tidak ada laporan perlu ditinjau"
+                                        : "Belum ada laporan"
+                                }
+                            >
+                                {queueActive
+                                    ? "Tidak ada laporan menunggu tinjauan sesuai filter yang dipilih."
+                                    : "Tidak ada hasil pengisian sesuai filter."}
                             </Empty>
                         </section>
                     ) : wali ? (
@@ -311,91 +363,128 @@ export default function Reports({
                             </ul>
                         </div>
                     ) : (
-                        <section className="card table-card">
-                            <div className="table-scroll">
-                                <table>
-                                    <thead>
-                                        <tr>
-                                            <th>Santri</th>
-                                            <th>Tanggal kegiatan</th>
-                                            <th>Kelas / Halaqoh</th>
-                                            <th>Kelengkapan</th>
-                                            <th>Status laporan</th>
-                                            <th />
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {journals.map((journal) => (
-                                            <tr key={journal.id}>
-                                                <td>
-                                                    <strong>
-                                                        {journal.student.name}
-                                                    </strong>
-                                                    <small>
-                                                        {journal.student.nis}
-                                                    </small>
-                                                </td>
-                                                <td>
-                                                    {journal.date_label}
-                                                    <JournalProgress
-                                                        journal={journal}
-                                                    />
-                                                </td>
-                                                <td>
-                                                    {
-                                                        journal.placement
-                                                            .school_class.name
-                                                    }
-                                                    <small>
+                        <>
+                            {queueActive && (
+                                <ReviewQueueCards journals={journals} />
+                            )}
+                            <section
+                                className={
+                                    queueActive
+                                        ? "card table-card hidden md:block"
+                                        : "card table-card"
+                                }
+                            >
+                                <div className="table-scroll">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>Santri</th>
+                                                <th>Tanggal kegiatan</th>
+                                                <th>Kelas / Halaqoh</th>
+                                                <th>Kelengkapan</th>
+                                                <th>Status laporan</th>
+                                                <th />
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {journals.map((journal) => (
+                                                <tr key={journal.id}>
+                                                    <td>
+                                                        <strong>
+                                                            {
+                                                                journal.student
+                                                                    .name
+                                                            }
+                                                        </strong>
+                                                        <small>
+                                                            {
+                                                                journal.student
+                                                                    .nis
+                                                            }
+                                                        </small>
+                                                    </td>
+                                                    <td>
+                                                        {journal.date_label}
+                                                        {queueActive && (
+                                                            <small>
+                                                                Dikirim:{" "}
+                                                                {submissionLabel(
+                                                                    journal,
+                                                                )}
+                                                            </small>
+                                                        )}
+                                                        <JournalProgress
+                                                            journal={journal}
+                                                        />
+                                                    </td>
+                                                    <td>
                                                         {
                                                             journal.placement
-                                                                .halaqah.name
+                                                                .school_class
+                                                                .name
                                                         }
-                                                    </small>
-                                                </td>
-                                                <td>
-                                                    <Badge
-                                                        tone={
-                                                            journal.complete
-                                                                ? "green"
-                                                                : "amber"
-                                                        }
-                                                    >
-                                                        {journal.complete
-                                                            ? "Lengkap"
-                                                            : "Tidak lengkap"}
-                                                    </Badge>
-                                                </td>
-                                                <td>
-                                                    <Badge
-                                                        tone={
-                                                            journal.status ===
-                                                            "draft"
-                                                                ? "gray"
-                                                                : journal.status ===
-                                                                    "correction"
-                                                                  ? "amber"
-                                                                  : "green"
-                                                        }
-                                                    >
-                                                        {journal.label}
-                                                    </Badge>
-                                                </td>
-                                                <td>
-                                                    <Link
-                                                        href={`/laporan/${journal.id}`}
-                                                        className="text-link"
-                                                    >
-                                                        Lihat hasil
-                                                        <ArrowRight size={16} />
-                                                    </Link>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </section>
+                                                        <small>
+                                                            {
+                                                                journal
+                                                                    .placement
+                                                                    .halaqah
+                                                                    .name
+                                                            }
+                                                        </small>
+                                                    </td>
+                                                    <td>
+                                                        <Badge
+                                                            tone={
+                                                                journal.complete
+                                                                    ? "green"
+                                                                    : "amber"
+                                                            }
+                                                        >
+                                                            {journal.complete
+                                                                ? "Lengkap"
+                                                                : "Tidak lengkap"}
+                                                        </Badge>
+                                                    </td>
+                                                    <td>
+                                                        <Badge
+                                                            tone={
+                                                                journal.status ===
+                                                                "draft"
+                                                                    ? "gray"
+                                                                    : journal.status ===
+                                                                        "correction"
+                                                                      ? "amber"
+                                                                      : "green"
+                                                            }
+                                                        >
+                                                            {journal.label}
+                                                        </Badge>
+                                                    </td>
+                                                    <td>
+                                                        <Link
+                                                            href={`/laporan/${journal.id}`}
+                                                            className="text-link"
+                                                            aria-label={
+                                                                queueActive
+                                                                    ? `Tinjau laporan ${journal.student.name} tanggal ${journal.date}`
+                                                                    : undefined
+                                                            }
+                                                        >
+                                                            {queueActive
+                                                                ? "Tinjau"
+                                                                : "Lihat hasil"}
+                                                            <ArrowRight
+                                                                size={16}
+                                                            />
+                                                        </Link>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </section>
+                        </>
                     )}
                     {pagination.total > 30 && (
                         <div className="flex flex-wrap gap-2 mt-6">

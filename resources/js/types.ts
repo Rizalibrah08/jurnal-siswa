@@ -70,6 +70,7 @@ export interface Journal {
     testimony: string | null;
     suggestion: string | null;
     status: "draft" | "pending" | "reviewed" | "correction";
+    submitted_at: string | null;
     label: string;
     version: number;
     editable: boolean;
@@ -96,6 +97,7 @@ export interface Shared {
     today_label: string;
 }
 export interface ReportProps {
+    review_queue_count?: number | null;
     dashboard_summary?: {
         haid: number;
         range: "daily" | "weekly" | "monthly";
@@ -153,6 +155,13 @@ export interface StudentReportSummary {
     done: number;
     answered: number;
     required: number;
+    attention: {
+        total: number;
+        unsent: number;
+        corrections: number;
+        first_date: string | null;
+        journal_id: number | null;
+    };
 }
 export const roleLabels: Record<Role, string> = {
     admin: "Admin sekolah",

@@ -29,6 +29,36 @@ class TeacherReportTest extends TestCase
             ->where('summary.total', 18));
     }
 
+    public function test_attention_counts_prior_day_drafts_and_corrections_but_not_today(): void
+    {
+        $journals = Journal::whereHas('student', fn ($query) => $query->where('name', 'Abdullah Fikri'))->orderBy('date')->get();
+        $journals[1]->update(['status' => 'correction']);
+        $this->actingAs(User::where('username', 'nuraini')->firstOrFail())->withSession(['role' => 'wali_kelas'])
+            ->get('/laporan?student_id='.$journals[0]->student_id)->assertInertia(fn ($page) => $page
+            ->where('teacher_summary.students.0.attention.total', 2)->where('teacher_summary.students.0.attention.unsent', 1)
+            ->where('teacher_summary.students.0.attention.corrections', 1)->where('teacher_summary.students.0.attention.first_date', '2026-12-14')
+            ->where('teacher_summary.students.0.attention.journal_id', $journals[0]->id));
+        $this->get('/laporan?student_id='.$journals[0]->student_id.'&date=2026-12-16')->assertInertia(fn ($page) => $page
+            ->where('teacher_summary.students.0.attention.total', 0)->where('teacher_summary.students.0.attention.journal_id', null));
+        $journals[2]->update(['status' => 'correction']);
+        $this->get('/laporan?student_id='.$journals[0]->student_id.'&date=2026-12-16')->assertInertia(fn ($page) => $page
+            ->where('teacher_summary.students.0.attention.total', 0));
+    }
+
+    public function test_attention_respects_status_filter_and_clears_after_submission(): void
+    {
+        $journals = Journal::whereHas('student', fn ($query) => $query->where('name', 'Abdullah Fikri'))->orderBy('date')->get();
+        $journals[0]->update(['status' => 'pending']);
+        $journals[1]->update(['status' => 'reviewed']);
+        $this->actingAs(User::where('username', 'nuraini')->firstOrFail())->withSession(['role' => 'wali_kelas'])
+            ->get('/laporan?student_id='.$journals[0]->student_id)->assertInertia(fn ($page) => $page
+            ->where('teacher_summary.students.0.attention.total', 0)->where('teacher_summary.students.0.attention.first_date', null));
+        $journals[1]->update(['status' => 'correction']);
+        $this->get('/laporan?student_id='.$journals[0]->student_id.'&status=correction')->assertInertia(fn ($page) => $page
+            ->where('teacher_summary.students.0.attention.total', 1)->where('teacher_summary.students.0.attention.unsent', 0)
+            ->where('teacher_summary.students.0.attention.corrections', 1)->where('teacher_summary.students.0.attention.journal_id', $journals[1]->id));
+    }
+
     public function test_teacher_student_summary_respects_date_filter_and_false_answers(): void
     {
         $journal = Journal::whereDate('date', today())->firstOrFail();

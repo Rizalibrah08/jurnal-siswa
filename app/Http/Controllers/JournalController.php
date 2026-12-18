@@ -25,6 +25,13 @@ class JournalController extends Controller
 
     public function index(Request $request)
     {
+        $role = session('role', $request->user()->roles[0]);
+        $reviewQueue = $request->is('laporan') && $request->filled('queue');
+        if ($reviewQueue) {
+            abort_unless($role === 'musyrif', 403);
+            $request->validate(['queue' => 'required|string|in:review']);
+            $request->merge(['status' => 'pending']);
+        }
         if ($request->is('jurnal') && ! $request->user()->hasRole('wali')) {
             return redirect('/laporan');
         }
@@ -45,6 +52,9 @@ class JournalController extends Controller
         if ($request->filled('date') && ! $staffDashboard) {
             $query->whereDate('date', $request->date);
         }
+        $reviewQueueCount = $request->is('laporan') && $role === 'musyrif'
+            ? (clone $query)->where('status', 'pending')->count()
+            : null;
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
@@ -89,7 +99,12 @@ class JournalController extends Controller
             $summary = $this->service->summarize($reportJournals);
             $teacherSummary = $teacherReport ? $this->service->summarizeStudents($reportJournals) : null;
         }
-        $page = $query->orderByDesc('date')->orderBy('student_id')->paginate($request->is('beranda') ? 100 : 30)->withQueryString();
+        if ($reviewQueue) {
+            $query->orderByRaw('COALESCE(submitted_at, created_at)')->orderBy('date')->orderBy('id');
+        } else {
+            $query->orderByDesc('date')->orderBy('student_id');
+        }
+        $page = $query->paginate($request->is('beranda') ? 100 : 30)->withQueryString();
         $journals = $teacherReport && ! $request->filled('student_id') ? collect() : $page->getCollection()->map(fn ($j) => $this->service->payload($j));
         $all = $this->service->visible($request->user());
         $placements = Placement::whereIn('id', (clone $all)->select('journals.placement_id'));
@@ -97,12 +112,13 @@ class JournalController extends Controller
         return Inertia::render($request->is('beranda') ? 'Dashboard' : ($request->is('jurnal') ? 'JournalList' : ($teacherReport ? 'TeacherReports' : 'Reports')), [
             'dashboard_summary' => $dashboardSummary,
             'teacher_summary' => $teacherSummary,
+            'review_queue_count' => $reviewQueueCount,
             'summary' => $summary,
             'journals' => $journals, 'pagination' => ['links' => $page->linkCollection(), 'total' => $page->total(), 'from' => $page->firstItem(), 'to' => $page->lastItem()],
             'periods' => Period::whereIn('id', (clone $all)->select('journals.period_id'))->orderByDesc('start_date')->get(),
             'student' => $request->user()->hasRole('wali') ? $request->user()->student?->load('schoolClass', 'halaqah') : null,
             'classes' => SchoolClass::whereIn('id', (clone $placements)->select('class_id'))->get(['id', 'name']),
-            'halaqahs' => Halaqah::whereIn('id', (clone $placements)->select('halaqah_id'))->get(['id', 'name']), 'filters' => $request->only('period_id', 'class_id', 'halaqah_id', 'date', 'status', 'student_id'),
+            'halaqahs' => Halaqah::whereIn('id', (clone $placements)->select('halaqah_id'))->get(['id', 'name']), 'filters' => $request->only('period_id', 'class_id', 'halaqah_id', 'date', 'status', 'student_id', 'queue'),
         ]);
     }
 
