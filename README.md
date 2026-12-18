@@ -95,7 +95,7 @@ Pemeriksaan mencakup akses antar keluarga/kelas/halaqoh, versi tab lama, batas w
 
 ## Scheduler dan produksi
 
-Panduan VPS ada di [DEPLOYMENT.md](DEPLOYMENT.md). CI/CD GitHub Actions terhubung ke mesin Instabox `monitoring-santri`: push ke `main` menjalankan pemeriksaan lalu deployment otomatis. URL aplikasi: [Jurnal Santri](https://8080-agriiqof4ymytruaq7hroydd5i.instabox.tech). Mesin mengikuti batas auto-pause/runtime Instabox; domain khusus Sumopod belum dihubungkan. Penguncian jurnal diperiksa langsung pada server, sehingga tetap berlaku meskipun scheduler tidak aktif. Scheduler diperlukan untuk retensi foto dan persiapan jurnal terjadwal:
+Produksi berjalan di VPS Sumopod `MBSServe`: **[Jurnal Santri](https://jurnalmbsks.web.id)**. Panduan dan operasi server ada di [DEPLOYMENT.md](DEPLOYMENT.md). Push ke `main` menjalankan pemeriksaan lalu deployment otomatis melalui GitHub Actions ke Sumopod. HTTPS dan scheduler sudah aktif. VPS Instabox lama sudah dimatikan (Stopped); gunakan domain Sumopod karena pengalihan alamat lama tidak lagi aktif. Akun, data, foto, serta APP_KEY dipertahankan; masuk kembali pada domain baru menggunakan akun yang sama. Penguncian jurnal diperiksa langsung pada server. Scheduler diperlukan untuk retensi foto dan persiapan jurnal terjadwal:
 
 ```sh
 php artisan schedule:run
@@ -114,4 +114,4 @@ Untuk lokal yang ingin menguji scheduler terus berjalan, gunakan `php artisan sc
 
 ## Batas pemeriksaan saat ini
 
-Pengujian berjalan lokal pada data sintetis. Uji beban untuk 100 pengguna serentak, penerapan HTTPS/domain, verifikasi scheduler di VPS, serta uji pemulihan infrastruktur produksi belum dilakukan. ZIP/PDF dibuat sinkron; gunakan filter periode/kelas untuk arsip besar. Tidak ada integrasi WhatsApp/email dan tidak ada backup foto otomatis sebelum retensi.
+Pengujian otomatis berjalan pada data sintetis. Migrasi Sumopod pada 18 Desember 2026 memverifikasi pemulihan data/file dengan hash yang sama, HTTPS/domain, scheduler aktif, login wali, jurnal/laporan, foto privat, dan unduhan PDF. Uji beban untuk 100 pengguna serentak dan pemulihan seluruh VPS setelah kehilangan mesin belum dilakukan. ZIP/PDF dibuat sinkron; gunakan filter periode/kelas untuk arsip besar. Tidak ada integrasi WhatsApp/email dan tidak ada backup foto otomatis sebelum retensi.
