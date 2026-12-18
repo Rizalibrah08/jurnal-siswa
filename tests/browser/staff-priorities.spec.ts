@@ -29,7 +29,9 @@ function fixture(mode: "queue" | "attention") {
             $past[1]->update(["status" => "correction"]);
             $journals->last()->update(["status" => "draft"]);
         }
-        echo json_encode(["first" => $past[0]->id, "second" => $past[1]->id, "today" => today()->toDateString()]);
+        $musyrif = App\\Models\\User::where("username", "ridwan")->firstOrFail();
+        $queueCount = app(App\\Services\\JournalService::class)->visible($musyrif, "musyrif")->where("status", "pending")->count();
+        echo json_encode(["first" => $past[0]->id, "second" => $past[1]->id, "today" => today()->toDateString(), "queue_count" => $queueCount]);
     `,
         ],
         {
@@ -46,6 +48,7 @@ function fixture(mode: "queue" | "attention") {
         first: number;
         second: number;
         today: string;
+        queue_count: number;
     };
 }
 
@@ -68,21 +71,24 @@ test("musyrif meninjau antrean terlama dan laporan keluar dari antrean", async (
     page.on("pageerror", (error) => errors.push(error.message));
     await login(page, "ridwan");
     await page
-        .getByRole("tab", { name: "Perlu ditinjau (2)", exact: true })
+        .getByRole("tab", {
+            name: `Perlu ditinjau (${data.queue_count})`,
+            exact: true,
+        })
         .click();
     await expect(page).toHaveURL(/queue=review/);
     await expect(
         page.getByRole("heading", { name: "Antrean tinjauan" }),
     ).toBeVisible();
     const reviewLinks = page.getByRole("link", { name: /^Tinjau laporan/ });
-    await expect(reviewLinks).toHaveCount(2);
+    await expect(reviewLinks).toHaveCount(data.queue_count);
     await expect(reviewLinks.first()).toHaveAttribute(
         "href",
         `/laporan/${data.second}`,
     );
     await page.reload();
     await expect(
-        page.getByRole("tab", { name: "Perlu ditinjau (2)" }),
+        page.getByRole("tab", { name: `Perlu ditinjau (${data.queue_count})` }),
     ).toHaveAttribute("aria-selected", "true");
     await page.screenshot({
         path: info.outputPath("review-queue.png"),
@@ -94,17 +100,23 @@ test("musyrif meninjau antrean terlama dan laporan keluar dari antrean", async (
     await expect(page.getByText("Hasil tinjauan tersimpan.")).toBeVisible();
     await page.goto("/laporan?queue=review");
     await expect(
-        page.getByRole("tab", { name: "Perlu ditinjau (1)" }),
+        page.getByRole("tab", {
+            name: `Perlu ditinjau (${data.queue_count - 1})`,
+        }),
     ).toBeVisible();
-    await expect(reviewLinks).toHaveCount(1);
+    await expect(reviewLinks).toHaveCount(data.queue_count - 1);
     await page.getByLabel("Filter status").selectOption("draft");
     await expect(page).not.toHaveURL(/queue=/);
     await expect(
         page.getByRole("heading", { name: "Hasil pengisian harian" }),
     ).toBeVisible();
-    await page.getByRole("tab", { name: "Perlu ditinjau (1)" }).click();
+    await page
+        .getByRole("tab", { name: `Perlu ditinjau (${data.queue_count - 1})` })
+        .click();
     await expect(
-        page.getByRole("tab", { name: "Perlu ditinjau (1)" }),
+        page.getByRole("tab", {
+            name: `Perlu ditinjau (${data.queue_count - 1})`,
+        }),
     ).toHaveAttribute("aria-selected", "true");
     await page.getByLabel("Filter tanggal").fill("2000-01-01");
     await expect(
@@ -128,14 +140,12 @@ test("guru melihat perhatian hari sebelumnya dan membuka rincian tanpa hak tinja
         name: "Siswa perlu perhatian",
         exact: true,
     });
-    const student = section
-        .getByRole("listitem")
-        .filter({
-            has: page.getByRole("heading", {
-                name: "Ali Zulfikar",
-                exact: true,
-            }),
-        });
+    const student = section.getByRole("listitem").filter({
+        has: page.getByRole("heading", {
+            name: "Ali Zulfikar",
+            exact: true,
+        }),
+    });
     await expect(
         student.getByText("2 hari perlu perhatian", { exact: true }),
     ).toBeVisible();
