@@ -14,6 +14,7 @@ import {
     ShieldCheck,
 } from "lucide-react";
 import { Badge, Field, Layout, Modal, PageHeading } from "../components/UI";
+import JournalGuide from "../components/JournalGuide";
 import type { Activity, Journal as JournalData, Shared } from "../types";
 
 type Changes = {
@@ -370,6 +371,13 @@ export default function Journal({
                 }
                 description={`${journal.date_label} · ${journal.student.name}`}
             >
+                {wali && journal.editable && (
+                    <JournalGuide
+                        key={journal.student_id}
+                        studentId={journal.student_id}
+                        autoShow={journal.editable}
+                    />
+                )}
                 <Link
                     className="button secondary compact"
                     href={`/laporan/${journal.id}`}
@@ -774,7 +782,7 @@ export default function Journal({
                 </div>
                 <aside className="journal-aside">
                     <section className="card">
-                        <h2>Foto murojaah</h2>
+                        <h2 data-guide="photo">Foto murojaah</h2>
                         <p className="muted text-sm mt-2 mb-5">
                             Satu foto mewakili seluruh sesi murojaah yang
                             terlaksana hari ini.
@@ -811,6 +819,7 @@ export default function Journal({
                         )}
                         {wali && journal.editable && needsPhoto && (
                             <label
+                                data-guide="photo-upload"
                                 className={`button secondary w-full justify-center mt-4 ${uploading ? "opacity-50" : ""}`}
                             >
                                 <CloudUpload size={18} />
@@ -873,6 +882,7 @@ export default function Journal({
                         </p>
                         {wali && journal.editable && (
                             <button
+                                data-guide="send"
                                 className="button w-full justify-between mt-5"
                                 disabled={
                                     saving ||

@@ -1282,6 +1282,155 @@ td small {
     padding: 30px;
     box-shadow: 0 25px 90px #0f2c251e;
 }
+.journal-tour {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    pointer-events: none;
+    animation: journal-tour-enter 200ms ease-out;
+}
+.journal-tour.is-closing {
+    animation: journal-tour-leave 160ms ease-in both;
+    pointer-events: none;
+}
+.journal-tour.is-closing .journal-tour-popup {
+    pointer-events: none;
+}
+.journal-tour-highlight {
+    position: fixed;
+    border: 2px solid #58cd8c;
+    border-radius: 12px;
+    box-shadow: 0 0 0 9999px #10281eb8, 0 0 0 5px #58cd8c40;
+    pointer-events: none;
+    transition: left 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        top 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.journal-tour-highlight::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border: 1px solid #8bebb180;
+    border-radius: 17px;
+    animation: journal-tour-glow 1800ms ease-in-out infinite;
+}
+.journal-tour-blocker {
+    position: fixed;
+    pointer-events: auto;
+}
+.journal-tour-popup {
+    position: fixed;
+    width: min(360px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    pointer-events: auto;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: white;
+    color: var(--ink);
+    box-shadow: 0 12px 40px #10281e40;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transform-origin: center;
+    transition: left 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        top 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 200ms ease-out, transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s;
+}
+.journal-tour.is-traveling .journal-tour-popup {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+    visibility: hidden;
+    pointer-events: none;
+    transition: left 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        top 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 100ms ease-out, transform 160ms ease-out,
+        visibility 0s 100ms;
+}
+.journal-tour-content {
+    position: relative;
+    z-index: 1;
+    max-height: inherit;
+    overflow: auto;
+    padding: 18px;
+    border-radius: inherit;
+    background: white;
+}
+.journal-tour-arrow {
+    position: absolute;
+    top: 0;
+    width: 14px;
+    height: 14px;
+    background: var(--green);
+    transform: translate(-50%, -50%) rotate(45deg);
+}
+.journal-tour-arrow.below {
+    top: auto;
+    bottom: 0;
+    transform: translate(-50%, 50%) rotate(45deg);
+}
+.journal-tour-header,
+.journal-tour-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.journal-tour-header > span {
+    color: var(--green-dark);
+    font-size: 12px;
+    font-weight: 600;
+}
+.journal-tour-popup h2 {
+    margin: 8px 0;
+    font-size: 18px;
+}
+.journal-tour-popup p {
+    font-size: 13px;
+    line-height: 1.65;
+}
+.journal-tour-footer {
+    margin-top: 18px;
+}
+.journal-tour-footer .button {
+    min-height: 44px;
+    padding: 10px 12px;
+    gap: 6px;
+    transition: background-color 150ms ease, transform 150ms ease;
+}
+.journal-tour-footer .button:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+.journal-tour-footer .button:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+}
+@keyframes journal-tour-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@keyframes journal-tour-leave {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+@keyframes journal-tour-glow {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 0.8; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .journal-tour,
+    .journal-tour.is-closing,
+    .journal-tour-highlight,
+    .journal-tour-highlight::after,
+    .journal-tour-popup,
+    .journal-tour-footer .button {
+        animation: none;
+        transition: none;
+    }
+    .journal-tour-footer .button:hover:not(:disabled),
+    .journal-tour-footer .button:active:not(:disabled) {
+        transform: none;
+    }
+}
 .assignment-row {
     padding: 17px 0;
     border-bottom: 1px solid var(--border);

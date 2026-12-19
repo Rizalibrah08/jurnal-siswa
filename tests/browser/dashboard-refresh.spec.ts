@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./journal-fixture";
 import { openPrayerSchedule } from "./schedule-fixture";
 
 const sentCount = (page: Page) =>

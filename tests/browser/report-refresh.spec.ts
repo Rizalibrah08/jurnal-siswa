@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./journal-fixture";
 import { openPrayerSchedule } from "./schedule-fixture";
 
 test("jawaban wali diperbarui pada laporan musyrif dan guru yang sudah terbuka", async ({
@@ -89,10 +89,12 @@ test("jawaban wali diperbarui pada laporan musyrif dan guru yang sudah terbuka",
         });
         const groups = page.locator(".answer-buttons");
         for (let index = 1; index < (await groups.count()); index++) {
-            await groups
+            const notDone = groups
                 .nth(index)
-                .getByRole("button", { name: /^Belum/ })
-                .click();
+                .getByRole("button", { name: /^Belum/ });
+            if ((await notDone.getAttribute("aria-pressed")) !== "true") {
+                await notDone.click();
+            }
             await expect(page.locator(".save-status")).toHaveText("Tersimpan");
         }
         await page

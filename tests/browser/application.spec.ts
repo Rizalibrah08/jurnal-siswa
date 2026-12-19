@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./journal-fixture";
 import { openPrayerSchedule } from "./schedule-fixture";
 
 test("wali masuk, autosave jurnal, dan PDF tersedia", async ({
