@@ -65,15 +65,15 @@ class WorkflowTest extends TestCase
         $this->postJson('/jurnal/'.$j->id.'/kirim', ['version' => 2])->assertOk()->assertJsonPath('status', 'pending');
     }
 
-    public function test_teacher_is_read_only_and_cannot_access_other_class(): void
+    public function test_teacher_cannot_edit_answers_or_access_other_class(): void
     {
         $j = $this->journal();
         $teacher = User::find($j->placement->teacher_id);
         $this->actingAs($teacher)->withSession(['role' => 'wali_kelas'])->get('/jurnal/'.$j->id)->assertOk();
         $this->patchJson('/jurnal/'.$j->id, ['version' => 0, 'testimony' => 'Tidak boleh'])->assertForbidden();
-        $this->post('/jurnal/'.$j->id.'/tinjau', ['version' => 0, 'decision' => 'reviewed'])->assertForbidden();
         $other = Journal::whereHas('placement', fn ($q) => $q->where('teacher_id', '!=', $teacher->id))->firstOrFail();
         $this->get('/jurnal/'.$other->id)->assertForbidden();
+        $this->post('/jurnal/'.$other->id.'/tinjau', ['version' => 0, 'decision' => 'reviewed'])->assertForbidden();
     }
 
     public function test_only_admin_can_reopen_and_deadline_is_enforced(): void

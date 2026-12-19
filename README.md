@@ -32,8 +32,8 @@ Semua data contoh sintetis. Akun demo tidak boleh dipakai untuk produksi. Petuga
 
 - Wali: login per anak, jurnal harian, jawaban otomatis tersimpan, testimoni/saran harian, satu foto murojaah wajib bila ada sesi terlaksana, kirim/kirim ulang, pemberitahuan koreksi dan unduh PDF.
 - Musyrif: dashboard, seluruh laporan/foto halaqoh sesuai penugasan saat ini, tandai ditinjau atau minta koreksi, ekspor Excel/PDF.
-- Wali kelas: baca dashboard, jurnal, foto dan seluruh laporan kelas sesuai penugasan saat ini, ekspor Excel/PDF; tanpa hak mengubah/meninjau.
-- Admin: data santri, impor Excel, buat/reset petugas, penugasan kelas/halaqoh, periode/peserta, kegiatan sebelum periode dimulai, buka kembali jurnal dengan alasan dan tenggat, audit, Excel/PDF dan ZIP foto.
+- Wali kelas: baca dashboard, jurnal, foto dan seluruh laporan kelas sesuai penugasan saat ini, tandai ditinjau atau minta koreksi, ekspor Excel/PDF; tanpa hak mengubah isian wali atau membuka kembali jurnal.
+- Admin: tinjau seluruh laporan atau minta koreksi, data santri, impor Excel, buat/reset petugas, penugasan kelas/halaqoh, periode/peserta, kegiatan sebelum periode dimulai, buka kembali jurnal dengan alasan dan tenggat, audit, Excel/PDF dan ZIP foto.
 - Jurnal terkunci pada **23.59 WIB**. Dibuka kembali hanya oleh admin. Rekap PDF harian/periode tanpa foto/tanda tangan. Data draf tetap terlihat pada petugas.
 - Kegiatan termasuk Minggu, jawaban hanya Terlaksana/Belum terlaksana. Tidak dijawab berarti Belum diisi. Periode tidak tumpang tindih. Peserta baru dihitung sejak bergabung, keluar dihitung sebelum tanggal keluar.
 - Foto privat JPEG/PNG/WebP maksimal 5 MB. Isi gambar diverifikasi dan direkode menjadi JPEG untuk membuang EXIF/lokasi. Foto lama baru dilepas setelah penggantian berhasil.
@@ -55,11 +55,11 @@ Pengembangan tampilan: `npm run dev` pada terminal terpisah. Jika Vite berhenti 
 
 ## Jurnal dan laporan
 
-**Jurnal Harian** digunakan wali untuk memilih tanggal, mengisi kegiatan/foto/testimoni/saran, dan mengirim laporan. Tanggal terkunci mengarah ke hasil baca. **Laporan** menyediakan tab Hasil harian (rincian tanpa kolom edit, status dan PDF) serta Rekap periode (jumlah terlaksana, belum terlaksana, dan belum diisi untuk seluruh data sesuai filter). Musyrif meninjau pada rincian laporan; admin membuka kembali jurnal dari halaman yang sama. Untuk mengubah isian, wali menggunakan tombol Ubah melalui jurnal selama tenggat aktif.
+**Jurnal Harian** digunakan wali untuk memilih tanggal, mengisi kegiatan/foto/testimoni/saran, dan mengirim laporan. Tanggal terkunci mengarah ke hasil baca. **Laporan** menyediakan tab Hasil harian (rincian tanpa kolom edit, status dan PDF) serta Rekap periode (jumlah terlaksana, belum terlaksana, dan belum diisi untuk seluruh data sesuai filter). Admin, musyrif, dan wali kelas dapat meninjau laporan berstatus Menunggu tinjauan pada rincian laporan sesuai cakupan aksesnya. Pilih Sudah ditinjau atau Minta koreksi dengan catatan wajib. Satu keputusan berlaku untuk seluruh peninjau; versi laporan mencegah keputusan lama menimpa tinjauan terbaru. Admin juga dapat membuka kembali jurnal dari halaman yang sama. Untuk mengubah isian, wali menggunakan tombol Ubah melalui jurnal selama tenggat aktif.
 
 Untuk **wali kelas**, Laporan Siswa menampilkan satu ringkasan per siswa: jumlah hari lengkap, laporan terkirim, dan kegiatan terlaksana. Gunakan pencarian nama/NIS atau saringan isian belum lengkap, lalu pilih Lihat rincian untuk membaca jurnal per tanggal. Rekap kegiatan kelas tersedia pada tab terpisah. Semua angka mengikuti periode/tanggal/status yang dipilih.
 
-Tab **Perlu perhatian** menampilkan siswa dengan laporan hari sebelumnya yang belum dikirim atau masih perlu koreksi, beserta jumlah hari dan tautan ke laporan pertama yang perlu ditindaklanjuti. Isian hari ini tidak dihitung. Daftar mengikuti filter laporan dan tidak memberi guru hak untuk mengubah atau meninjau jurnal.
+Tab **Perlu perhatian** menampilkan siswa dengan laporan hari sebelumnya yang belum dikirim atau masih perlu koreksi, beserta jumlah hari dan tautan ke laporan pertama yang perlu ditindaklanjuti. Isian hari ini tidak dihitung. Daftar mengikuti filter laporan. Wali kelas dapat meninjau laporan kelasnya yang menunggu tinjauan melalui rincian laporan; isian wali tetap hanya dapat diubah oleh wali santri.
 
 Untuk **musyrif**, tab **Perlu ditinjau** berisi laporan terkirim berstatus Menunggu tinjauan, diurutkan dari waktu pengiriman terlama. Tombol Tinjau membuka rincian dan formulir tinjauan yang sudah ada. Setelah ditinjau atau diminta koreksi, laporan tidak lagi berada dalam antrean. Filter kelompok/tanggal/periode tetap berlaku dan akses mengikuti penugasan saat ini.
 
