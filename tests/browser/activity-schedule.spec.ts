@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./journal-fixture";
 
 test("admin mengatur jam dan jawaban wali terbuka tanpa memuat ulang formulir", async ({
     page,

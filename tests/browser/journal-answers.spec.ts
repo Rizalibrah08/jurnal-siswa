@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./journal-fixture";
 import { openPrayerSchedule } from "./schedule-fixture";
 
 test.use({ actionTimeout: 15000 });

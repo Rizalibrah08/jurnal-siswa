@@ -10,6 +10,7 @@ import {
     ArrowUpRight,
 } from "lucide-react";
 import { Badge, Layout, PageHeading, Empty } from "../components/UI";
+import JournalGuide from "../components/JournalGuide";
 import type { ReportProps, Shared } from "../types";
 
 const summaryRanges = {
@@ -91,7 +92,17 @@ export default function Dashboard({
                 <PageHeading
                     title="Assalamu’alaikum, Ayah/Bunda"
                     description="Pantau dan isi kegiatan Ananda setiap hari."
-                />
+                >
+                    {student && current?.editable && (
+                        <JournalGuide
+                            key={student.id}
+                            studentId={student.id}
+                            autoShow={true}
+                            page="dashboard"
+                            journalId={current.id}
+                        />
+                    )}
+                </PageHeading>
                 {student && (
                     <section className="student-card">
                         <div className="avatar">
@@ -135,6 +146,7 @@ export default function Dashboard({
                 </section>
                 <div className="action-grid">
                     <Link
+                        data-guide="today"
                         className="button justify-between"
                         href={current ? `/jurnal/${current.id}` : "/jurnal"}
                     >
