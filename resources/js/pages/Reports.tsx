@@ -24,8 +24,8 @@ export default function Reports({
 }: ReportProps) {
     const { auth } = usePage<Shared>().props;
     const wali = auth.role === "wali";
-    const musyrif = auth.role === "musyrif";
-    const queueActive = musyrif && filters.queue === "review";
+    const canReview = ["admin", "musyrif", "wali_kelas"].includes(auth.role);
+    const queueActive = canReview && filters.queue === "review";
     const path = "/laporan";
     const [view, setView] = useState("daily");
     function filter(key: string, value: string) {
@@ -179,7 +179,7 @@ export default function Reports({
                 role="tablist"
                 aria-label="Tampilan laporan"
             >
-                {musyrif && (
+                {canReview && (
                     <button
                         role="tab"
                         aria-selected={queueActive && view === "daily"}

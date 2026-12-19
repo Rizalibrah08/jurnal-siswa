@@ -12,7 +12,7 @@ class Journal extends Model
 
     protected function casts(): array
     {
-        return ['is_haid' => 'boolean', 'date' => 'date', 'answers' => 'array', 'photo_evidence' => 'boolean', 'reopened_until' => 'datetime', 'submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'photo_purged_at' => 'datetime'];
+        return ['is_haid' => 'boolean', 'date' => 'date', 'answers' => 'array', 'photo_evidence' => 'boolean', 'reopened_until' => 'datetime', 'submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'auto_reviewed_at' => 'datetime', 'photo_purged_at' => 'datetime'];
     }
 
     public function student()
@@ -82,6 +82,10 @@ class Journal extends Model
 
     public function label(): string
     {
+        if ($this->status === 'reviewed' && $this->auto_reviewed_at) {
+            return 'Disetujui otomatis';
+        }
+
         return ['draft' => 'Belum dikirim', 'pending' => 'Menunggu tinjauan', 'reviewed' => 'Sudah ditinjau', 'correction' => 'Perlu koreksi'][$this->status];
     }
 }

@@ -2,7 +2,16 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 
-function fixture(mode: "queue" | "attention") {
+function fixture(
+    mode: "queue" | "attention",
+    reviewer: "ridwan" | "admin" | "nuraini" = "ridwan",
+) {
+    const role =
+        reviewer === "admin"
+            ? "admin"
+            : reviewer === "nuraini"
+              ? "wali_kelas"
+              : "musyrif";
     const output = execFileSync(
         "php",
         [
@@ -12,11 +21,13 @@ function fixture(mode: "queue" | "attention") {
         $student = App\\Models\\Student::where("name", "Ali Zulfikar")->firstOrFail();
         $journals = App\\Models\\Journal::where("student_id", $student->id)->orderBy("date")->get();
         foreach ($journals as $journal) {
-            $journal->update(["status" => "reviewed", "version" => 0]);
+            $journal->update(["status" => "reviewed"]);
         }
         $past = $journals->filter(fn ($journal) => $journal->date->lt(today()))->values();
+        $outside = App\\Models\\Journal::whereHas("student", fn ($q) => $q->where("name", "Yusuf Ramadhan"))->whereDate("date", today())->firstOrFail();
         if ($past->count() < 2) { throw new RuntimeException("Fixture needs two prior days"); }
         if ("${mode}" === "queue") {
+            $outside->update(["status" => "pending", "submitted_at" => now()]);
             foreach ([$past[0], $past[1]] as $index => $journal) {
                 $journal->update([
                     "status" => "pending", "submitted_at" => now()->subHours($index === 0 ? 1 : 3),
@@ -29,9 +40,9 @@ function fixture(mode: "queue" | "attention") {
             $past[1]->update(["status" => "correction"]);
             $journals->last()->update(["status" => "draft"]);
         }
-        $musyrif = App\\Models\\User::where("username", "ridwan")->firstOrFail();
-        $queueCount = app(App\\Services\\JournalService::class)->visible($musyrif, "musyrif")->where("status", "pending")->count();
-        echo json_encode(["first" => $past[0]->id, "second" => $past[1]->id, "today" => today()->toDateString(), "queue_count" => $queueCount]);
+        $reviewer = App\\Models\\User::where("username", "${reviewer}")->firstOrFail();
+        $queueCount = app(App\\Services\\JournalService::class)->visible($reviewer, "${role}")->where("status", "pending")->count();
+        echo json_encode(["first" => $past[0]->id, "second" => $past[1]->id, "outside" => $outside->id, "today" => today()->toDateString(), "queue_count" => $queueCount]);
     `,
         ],
         {
@@ -47,6 +58,7 @@ function fixture(mode: "queue" | "attention") {
     return JSON.parse(output) as {
         first: number;
         second: number;
+        outside: number;
         today: string;
         queue_count: number;
     };
@@ -57,73 +69,121 @@ async function login(page: Page, username: string) {
     await page.getByLabel("Username").fill(username);
     await page
         .getByLabel("Password", { exact: true })
-        .fill("PetugasSantri!2026");
+        .fill(username === "admin" ? "AdminSantri!2026" : "PetugasSantri!2026");
     await page.getByRole("button", { name: "Masuk", exact: true }).click();
     await page.waitForURL("**/beranda");
     await page.goto("/laporan");
 }
 
-test("musyrif meninjau antrean terlama dan laporan keluar dari antrean", async ({
-    page,
-}, info) => {
-    const data = fixture("queue");
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await login(page, "ridwan");
-    await page
-        .getByRole("tab", {
-            name: `Perlu ditinjau (${data.queue_count})`,
-            exact: true,
-        })
-        .click();
-    await expect(page).toHaveURL(/queue=review/);
-    await expect(
-        page.getByRole("heading", { name: "Antrean tinjauan" }),
-    ).toBeVisible();
-    const reviewLinks = page.getByRole("link", { name: /^Tinjau laporan/ });
-    await expect(reviewLinks).toHaveCount(data.queue_count);
-    await expect(reviewLinks.first()).toHaveAttribute(
-        "href",
-        `/laporan/${data.second}`,
-    );
-    await page.reload();
-    await expect(
-        page.getByRole("tab", { name: `Perlu ditinjau (${data.queue_count})` }),
-    ).toHaveAttribute("aria-selected", "true");
-    await page.screenshot({
-        path: info.outputPath("review-queue.png"),
-        fullPage: true,
+for (const reviewer of ["ridwan", "admin", "nuraini"] as const) {
+    test(`${reviewer} meninjau antrean terlama dan laporan keluar dari antrean`, async ({
+        page,
+    }, info) => {
+        const data = fixture("queue", reviewer);
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await login(page, reviewer);
+        await page
+            .getByRole("tab", {
+                name: `Perlu ditinjau (${data.queue_count})`,
+                exact: true,
+            })
+            .click();
+        await expect(page).toHaveURL(/queue=review/);
+        await expect(
+            page.getByRole("heading", { name: "Antrean tinjauan" }),
+        ).toBeVisible();
+        const reviewLinks = page.getByRole("link", { name: /^Tinjau laporan/ });
+        await expect(reviewLinks).toHaveCount(data.queue_count);
+        await expect(
+            reviewLinks
+                .filter({ hasText: "Tinjau" })
+                .and(page.locator(`[href="/laporan/${data.outside}"]`)),
+        ).toHaveCount(reviewer === "admin" ? 1 : 0);
+        await expect(reviewLinks.first()).toHaveAttribute(
+            "href",
+            `/laporan/${data.second}`,
+        );
+        await page.reload();
+        await expect(
+            page.getByRole("tab", {
+                name: `Perlu ditinjau (${data.queue_count})`,
+            }),
+        ).toHaveAttribute("aria-selected", "true");
+        if (reviewer === "nuraini") {
+            await page.getByRole("tab", { name: /^Perlu perhatian/ }).click();
+            await expect(page).not.toHaveURL(/queue=/);
+            await expect(
+                page.getByRole("tab", { name: /^Perlu perhatian/ }),
+            ).toHaveAttribute("aria-selected", "true");
+            await page
+                .getByRole("tab", { name: "Rekap kegiatan kelas", exact: true })
+                .click();
+            await expect(
+                page.getByRole("heading", {
+                    name: "Rekap kegiatan",
+                    exact: true,
+                }),
+            ).toBeVisible();
+            await page
+                .getByRole("tab", {
+                    name: `Perlu ditinjau (${data.queue_count})`,
+                    exact: true,
+                })
+                .click();
+            await expect(page).toHaveURL(/queue=review/);
+        }
+        await page.screenshot({
+            path: info.outputPath("review-queue.png"),
+            fullPage: true,
+        });
+        await reviewLinks.first().click();
+        await page
+            .getByLabel("Keputusan")
+            .selectOption(reviewer === "nuraini" ? "correction" : "reviewed");
+        if (reviewer === "nuraini")
+            await page
+                .getByLabel("Catatan koreksi")
+                .fill("Mohon perjelas catatan kegiatan.");
+        await page.getByRole("button", { name: "Simpan tinjauan" }).click();
+        await expect(page.getByText("Hasil tinjauan tersimpan.")).toBeVisible();
+        await page.goto("/laporan?queue=review");
+        await expect(
+            page.getByRole("tab", {
+                name: `Perlu ditinjau (${data.queue_count - 1})`,
+            }),
+        ).toBeVisible();
+        await expect(reviewLinks).toHaveCount(data.queue_count - 1);
+        await page.getByLabel("Filter status").selectOption("draft");
+        await expect(page).not.toHaveURL(/queue=/);
+        await expect(
+            page.getByRole("heading", {
+                name:
+                    reviewer === "nuraini"
+                        ? "Ringkasan per siswa"
+                        : "Hasil pengisian harian",
+                exact: true,
+            }),
+        ).toBeVisible();
+        await page
+            .getByRole("tab", {
+                name: `Perlu ditinjau (${data.queue_count - 1})`,
+            })
+            .click();
+        await expect(
+            page.getByRole("tab", {
+                name: `Perlu ditinjau (${data.queue_count - 1})`,
+            }),
+        ).toHaveAttribute("aria-selected", "true");
+        await page.getByLabel("Filter tanggal").fill("2000-01-01");
+        await expect(
+            page.getByRole("heading", {
+                name: "Tidak ada laporan perlu ditinjau",
+            }),
+        ).toBeVisible();
+        expect(errors).toEqual([]);
     });
-    await reviewLinks.first().click();
-    await page.getByLabel("Keputusan").selectOption("reviewed");
-    await page.getByRole("button", { name: "Simpan tinjauan" }).click();
-    await expect(page.getByText("Hasil tinjauan tersimpan.")).toBeVisible();
-    await page.goto("/laporan?queue=review");
-    await expect(
-        page.getByRole("tab", {
-            name: `Perlu ditinjau (${data.queue_count - 1})`,
-        }),
-    ).toBeVisible();
-    await expect(reviewLinks).toHaveCount(data.queue_count - 1);
-    await page.getByLabel("Filter status").selectOption("draft");
-    await expect(page).not.toHaveURL(/queue=/);
-    await expect(
-        page.getByRole("heading", { name: "Hasil pengisian harian" }),
-    ).toBeVisible();
-    await page
-        .getByRole("tab", { name: `Perlu ditinjau (${data.queue_count - 1})` })
-        .click();
-    await expect(
-        page.getByRole("tab", {
-            name: `Perlu ditinjau (${data.queue_count - 1})`,
-        }),
-    ).toHaveAttribute("aria-selected", "true");
-    await page.getByLabel("Filter tanggal").fill("2000-01-01");
-    await expect(
-        page.getByRole("heading", { name: "Tidak ada laporan perlu ditinjau" }),
-    ).toBeVisible();
-    expect(errors).toEqual([]);
-});
+}
 
 test("guru melihat perhatian hari sebelumnya dan membuka rincian laporan", async ({
     page,
@@ -134,20 +194,18 @@ test("guru melihat perhatian hari sebelumnya dan membuka rincian laporan", async
     await login(page, "nuraini");
     await expect(
         page.getByRole("tab", { name: /^Perlu ditinjau/ }),
-    ).toHaveCount(0);
+    ).toHaveCount(1);
     await page.getByRole("tab", { name: /^Perlu perhatian/ }).click();
     const section = page.getByRole("region", {
         name: "Siswa perlu perhatian",
         exact: true,
     });
-    const student = section
-        .getByRole("listitem")
-        .filter({
-            has: page.getByRole("heading", {
-                name: "Ali Zulfikar",
-                exact: true,
-            }),
-        });
+    const student = section.getByRole("listitem").filter({
+        has: page.getByRole("heading", {
+            name: "Ali Zulfikar",
+            exact: true,
+        }),
+    });
     await expect(
         student.getByText("2 hari perlu perhatian", { exact: true }),
     ).toBeVisible();

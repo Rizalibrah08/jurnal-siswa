@@ -73,6 +73,7 @@ export interface Journal {
     suggestion: string | null;
     status: "draft" | "pending" | "reviewed" | "correction";
     submitted_at: string | null;
+    auto_reviewed_at: string | null;
     label: string;
     version: number;
     editable: boolean;

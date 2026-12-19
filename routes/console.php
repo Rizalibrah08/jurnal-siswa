@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\AutoReviewService;
 use App\Services\JournalService;
 use App\Services\PhotoRetentionService;
 use Illuminate\Support\Facades\Artisan;
@@ -14,3 +15,9 @@ Artisan::command('jurnal:siapkan', function (JournalService $service) {
 });
 Schedule::command('jurnal:retensi')->dailyAt('01:00')->withoutOverlapping();
 Schedule::command('jurnal:siapkan')->dailyAt('00:01')->withoutOverlapping();
+
+Artisan::command('jurnal:setujui-otomatis {--dry-run : Hitung laporan tanpa mengubah status}', function (AutoReviewService $service) {
+    $dryRun = (bool) $this->option('dry-run');
+    $this->info(($dryRun ? 'Laporan yang memenuhi syarat: ' : 'Laporan disetujui otomatis: ').$service->run($dryRun));
+})->purpose('Setujui laporan lengkap yang menunggu tinjauan setelah tenggat pengisian');
+Schedule::command('jurnal:setujui-otomatis')->everyMinute()->withoutOverlapping(5);
