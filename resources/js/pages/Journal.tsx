@@ -449,7 +449,7 @@ export default function Journal({
             {journal.correction_note && (
                 <div className="alert amber">
                     <div>
-                        <strong>Catatan musyrif</strong>
+                        <strong>Catatan tinjauan</strong>
                         <p>{journal.correction_note}</p>
                         {wali && (
                             <p>

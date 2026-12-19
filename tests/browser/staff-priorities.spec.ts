@@ -125,7 +125,7 @@ test("musyrif meninjau antrean terlama dan laporan keluar dari antrean", async (
     expect(errors).toEqual([]);
 });
 
-test("guru melihat perhatian hari sebelumnya dan membuka rincian tanpa hak tinjau", async ({
+test("guru melihat perhatian hari sebelumnya dan membuka rincian laporan", async ({
     page,
 }, info) => {
     const data = fixture("attention");

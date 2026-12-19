@@ -13,6 +13,7 @@ import type { Journal, Shared } from "../types";
 
 export default function ReportDetail({ journal }: { journal: Journal }) {
     const { auth } = usePage<Shared>().props;
+    const canReview = ["admin", "musyrif", "wali_kelas"].includes(auth.role);
     const review = useForm({
         decision: "reviewed",
         note: "",
@@ -97,7 +98,7 @@ export default function ReportDetail({ journal }: { journal: Journal }) {
             {journal.correction_note && (
                 <div className="alert amber">
                     <div>
-                        <strong>Catatan musyrif</strong>
+                        <strong>Catatan tinjauan</strong>
                         <p>{journal.correction_note}</p>
                     </div>
                 </div>
@@ -226,62 +227,59 @@ export default function ReportDetail({ journal }: { journal: Journal }) {
                             </Link>
                         )}
                     </section>
-                    {auth.role === "musyrif" &&
-                        journal.status === "pending" && (
-                            <section className="card">
-                                <h2 className="mb-5">Tinjauan musyrif</h2>
-                                <form
-                                    onSubmit={(event) => {
-                                        event.preventDefault();
-                                        review.transform((data) => ({
-                                            ...data,
-                                            version: journal.version,
-                                        }));
-                                        review.post(
-                                            `/jurnal/${journal.id}/tinjau`,
-                                        );
-                                    }}
-                                >
-                                    <FormErrors errors={review.errors} />
-                                    <Field label="Keputusan">
-                                        <select
-                                            value={review.data.decision}
+                    {canReview && journal.status === "pending" && (
+                        <section className="card">
+                            <h2 className="mb-5">Tinjauan laporan</h2>
+                            <form
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    review.transform((data) => ({
+                                        ...data,
+                                        version: journal.version,
+                                    }));
+                                    review.post(`/jurnal/${journal.id}/tinjau`);
+                                }}
+                            >
+                                <FormErrors errors={review.errors} />
+                                <Field label="Keputusan">
+                                    <select
+                                        value={review.data.decision}
+                                        onChange={(event) =>
+                                            review.setData(
+                                                "decision",
+                                                event.target.value,
+                                            )
+                                        }
+                                    >
+                                        <option value="reviewed">
+                                            Sudah ditinjau
+                                        </option>
+                                        <option value="correction">
+                                            Minta koreksi
+                                        </option>
+                                    </select>
+                                </Field>
+                                {review.data.decision === "correction" && (
+                                    <Field label="Catatan koreksi">
+                                        <textarea
+                                            required
+                                            maxLength={2000}
+                                            value={review.data.note}
                                             onChange={(event) =>
                                                 review.setData(
-                                                    "decision",
+                                                    "note",
                                                     event.target.value,
                                                 )
                                             }
-                                        >
-                                            <option value="reviewed">
-                                                Sudah ditinjau
-                                            </option>
-                                            <option value="correction">
-                                                Minta koreksi
-                                            </option>
-                                        </select>
+                                        />
                                     </Field>
-                                    {review.data.decision === "correction" && (
-                                        <Field label="Catatan koreksi">
-                                            <textarea
-                                                required
-                                                maxLength={2000}
-                                                value={review.data.note}
-                                                onChange={(event) =>
-                                                    review.setData(
-                                                        "note",
-                                                        event.target.value,
-                                                    )
-                                                }
-                                            />
-                                        </Field>
-                                    )}
-                                    <Submit processing={review.processing}>
-                                        Simpan tinjauan
-                                    </Submit>
-                                </form>
-                            </section>
-                        )}
+                                )}
+                                <Submit processing={review.processing}>
+                                    Simpan tinjauan
+                                </Submit>
+                            </form>
+                        </section>
+                    )}
                     {auth.role === "admin" && (
                         <section className="card">
                             <h2 className="mb-4">Buka kembali jurnal</h2>

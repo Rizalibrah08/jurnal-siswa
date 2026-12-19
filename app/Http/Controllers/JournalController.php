@@ -268,7 +268,7 @@ class JournalController extends Controller
     public function review(Request $request, Journal $journal)
     {
         $this->service->authorize($journal, $request->user());
-        abort_unless(session('role', $request->user()->roles[0]) === 'musyrif', 403);
+        abort_unless(in_array(session('role', $request->user()->roles[0]), ['admin', 'musyrif', 'wali_kelas'], true), 403);
         $data = $request->validate(['version' => 'required|integer', 'decision' => 'required|in:reviewed,correction', 'note' => 'required_if:decision,correction|nullable|string|max:2000']);
         DB::transaction(function () use ($journal, $data) {
             $j = Journal::lockForUpdate()->findOrFail($journal->id);

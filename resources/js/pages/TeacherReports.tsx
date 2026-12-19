@@ -195,10 +195,10 @@ export default function TeacherReports({
                             <option value="">Semua status</option>
                             <option value="draft">Belum dikirim wali</option>
                             <option value="pending">
-                                Menunggu tinjauan musyrif
+                                Menunggu tinjauan
                             </option>
                             <option value="reviewed">
-                                Sudah ditinjau musyrif
+                                Sudah ditinjau
                             </option>
                             <option value="correction">Diminta koreksi</option>
                         </select>
