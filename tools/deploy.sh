@@ -49,6 +49,9 @@ finish() {
             ln -s "$previous" "$root/.rollback-$release_id"
             mv -Tf "$root/.rollback-$release_id" "$root/current"
             (cd "$previous" && php artisan queue:restart --no-interaction) || true
+            if [[ "$runtime" == docker ]]; then
+                "${compose[@]}" restart scheduler < /dev/null || true
+            fi
             echo "Application reverted to $previous; database migrations are NOT reverted." >&2
         else
             rm -f "$root/current"
@@ -90,6 +93,7 @@ switched=true
 php artisan queue:restart --no-interaction
 if [[ "$runtime" == docker ]]; then
     "${compose[@]}" --profile scheduler up -d scheduler < /dev/null
+    "${compose[@]}" restart scheduler < /dev/null
 fi
 curl --fail --silent --show-error --output /dev/null \
     --proto '=https' --connect-timeout 10 --max-time 20 \

@@ -132,6 +132,7 @@ class JournalService
             if ($journal->status === 'reviewed') {
                 $journal->status = 'pending';
                 $journal->reviewed_at = null;
+                $journal->auto_reviewed_at = null;
                 $journal->reviewer_id = null;
             }
             // Edits can make an already sent report incomplete; require sending it again.

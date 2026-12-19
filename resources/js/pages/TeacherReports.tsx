@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Badge, Empty, Layout, PageHeading } from "../components/UI";
 import StudentAttentionList from "../components/StudentAttentionList";
+import ReviewQueueCards from "../components/ReviewQueueCards";
 import type { Journal, ReportProps, StudentReportSummary } from "../types";
 
 const dateLabel = (date: string, full = false) =>
@@ -29,7 +30,9 @@ export default function TeacherReports({
     summary,
     teacher_summary,
     pagination,
+    review_queue_count,
 }: ReportProps) {
+    const queueActive = filters.queue === "review";
     const students = teacher_summary?.students ?? [];
     const selected = filters.student_id
         ? students.find((student) => String(student.id) === filters.student_id)
@@ -74,9 +77,27 @@ export default function TeacherReports({
     const query = new URLSearchParams(filters).toString();
     function filter(key: string, value: string) {
         const next = { ...filters, [key]: value };
+        if (key === "status") delete next.queue;
         Object.keys(next).forEach((key) => {
             if (!next[key]) delete next[key];
         });
+        router.get("/laporan", next, {
+            preserveState: true,
+            preserveScroll: true,
+        });
+    }
+    function showView(nextView: "students" | "attention" | "recap" | "queue") {
+        setView(nextView === "queue" ? "students" : nextView);
+        const next = { ...filters };
+        if (nextView === "queue") {
+            next.queue = "review";
+            next.status = "pending";
+        } else if (queueActive) {
+            delete next.queue;
+            delete next.status;
+        } else {
+            return;
+        }
         router.get("/laporan", next, {
             preserveState: true,
             preserveScroll: true,
@@ -194,12 +215,8 @@ export default function TeacherReports({
                         >
                             <option value="">Semua status</option>
                             <option value="draft">Belum dikirim wali</option>
-                            <option value="pending">
-                                Menunggu tinjauan
-                            </option>
-                            <option value="reviewed">
-                                Sudah ditinjau
-                            </option>
+                            <option value="pending">Menunggu tinjauan</option>
+                            <option value="reviewed">Sudah ditinjau</option>
                             <option value="correction">Diminta koreksi</option>
                         </select>
                     </label>
@@ -283,9 +300,19 @@ export default function TeacherReports({
             >
                 <button
                     role="tab"
-                    aria-selected={view === "attention"}
-                    className={view === "attention" ? "active" : ""}
-                    onClick={() => setView("attention")}
+                    aria-selected={queueActive}
+                    className={queueActive ? "active" : ""}
+                    onClick={() => showView("queue")}
+                >
+                    Perlu ditinjau ({review_queue_count ?? 0})
+                </button>
+                <button
+                    role="tab"
+                    aria-selected={!queueActive && view === "attention"}
+                    className={
+                        !queueActive && view === "attention" ? "active" : ""
+                    }
+                    onClick={() => showView("attention")}
                 >
                     Perlu perhatian (
                     {
@@ -297,23 +324,75 @@ export default function TeacherReports({
                 </button>
                 <button
                     role="tab"
-                    aria-selected={view === "students"}
-                    className={view === "students" ? "active" : ""}
-                    onClick={() => setView("students")}
+                    aria-selected={!queueActive && view === "students"}
+                    className={
+                        !queueActive && view === "students" ? "active" : ""
+                    }
+                    onClick={() => showView("students")}
                 >
                     {selected ? "Jurnal per tanggal" : "Ringkasan per siswa"}
                 </button>
                 <button
                     role="tab"
-                    aria-selected={view === "recap"}
-                    className={view === "recap" ? "active" : ""}
-                    onClick={() => setView("recap")}
+                    aria-selected={!queueActive && view === "recap"}
+                    className={!queueActive && view === "recap" ? "active" : ""}
+                    onClick={() => showView("recap")}
                 >
                     {selected ? "Rekap kegiatan siswa" : "Rekap kegiatan kelas"}
                 </button>
             </div>
 
-            {view === "attention" ? (
+            {queueActive ? (
+                <section aria-label="Antrean tinjauan">
+                    <div className="section-heading mb-4">
+                        <h2>Antrean tinjauan</h2>
+                        <span className="muted text-sm">
+                            {pagination.total} laporan
+                        </span>
+                    </div>
+                    <p className="muted text-sm mb-4">
+                        Laporan terkirim yang belum ditinjau, dari pengiriman
+                        terlama. Pilih Tinjau untuk memeriksa laporan.
+                    </p>
+                    {journals.length ? (
+                        <ReviewQueueCards
+                            journals={journals}
+                            className="grid gap-4 md:grid-cols-2"
+                        />
+                    ) : (
+                        <div className="card">
+                            <Empty title="Tidak ada laporan perlu ditinjau">
+                                Tidak ada laporan menunggu tinjauan sesuai
+                                filter yang dipilih.
+                            </Empty>
+                        </div>
+                    )}
+                    {pagination.total > 30 && (
+                        <nav
+                            className="flex flex-wrap gap-2 mt-5"
+                            aria-label="Halaman antrean tinjauan"
+                        >
+                            {pagination.links.map((link, index) =>
+                                link.url ? (
+                                    <Link
+                                        key={index}
+                                        href={link.url}
+                                        className={`button compact ${link.active ? "" : "secondary"}`}
+                                    >
+                                        {link.label.includes("laquo") ||
+                                        link.label.includes("Previous")
+                                            ? "Sebelumnya"
+                                            : link.label.includes("raquo") ||
+                                                link.label.includes("Next")
+                                              ? "Berikutnya"
+                                              : link.label}
+                                    </Link>
+                                ) : null,
+                            )}
+                        </nav>
+                    )}
+                </section>
+            ) : view === "attention" ? (
                 <StudentAttentionList students={students} />
             ) : view === "recap" ? (
                 <TeacherRecap activities={summary?.activities ?? []} />

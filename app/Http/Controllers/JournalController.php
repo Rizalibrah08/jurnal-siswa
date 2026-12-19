@@ -26,9 +26,10 @@ class JournalController extends Controller
     public function index(Request $request)
     {
         $role = session('role', $request->user()->roles[0]);
+        $canReview = in_array($role, ['admin', 'musyrif', 'wali_kelas'], true);
         $reviewQueue = $request->is('laporan') && $request->filled('queue');
         if ($reviewQueue) {
-            abort_unless($role === 'musyrif', 403);
+            abort_unless($canReview, 403);
             $request->validate(['queue' => 'required|string|in:review']);
             $request->merge(['status' => 'pending']);
         }
@@ -52,7 +53,7 @@ class JournalController extends Controller
         if ($request->filled('date') && ! $staffDashboard) {
             $query->whereDate('date', $request->date);
         }
-        $reviewQueueCount = $request->is('laporan') && $role === 'musyrif'
+        $reviewQueueCount = $request->is('laporan') && $canReview
             ? (clone $query)->where('status', 'pending')->count()
             : null;
         if ($request->filled('status')) {
@@ -105,7 +106,7 @@ class JournalController extends Controller
             $query->orderByDesc('date')->orderBy('student_id');
         }
         $page = $query->paginate($request->is('beranda') ? 100 : 30)->withQueryString();
-        $journals = $teacherReport && ! $request->filled('student_id') ? collect() : $page->getCollection()->map(fn ($j) => $this->service->payload($j));
+        $journals = $teacherReport && ! $reviewQueue && ! $request->filled('student_id') ? collect() : $page->getCollection()->map(fn ($j) => $this->service->payload($j));
         $all = $this->service->visible($request->user());
         $placements = Placement::whereIn('id', (clone $all)->select('journals.placement_id'));
 
@@ -173,6 +174,7 @@ class JournalController extends Controller
                 $j->status = 'pending';
                 $j->submitted_at = now();
                 $j->reviewed_at = null;
+                $j->auto_reviewed_at = null;
                 $j->reviewer_id = null;
                 $j->version++;
                 $j->save();
@@ -238,6 +240,7 @@ class JournalController extends Controller
                 if ($j->status === 'reviewed') {
                     $j->status = 'pending';
                     $j->reviewed_at = null;
+                    $j->auto_reviewed_at = null;
                     $j->reviewer_id = null;
                 }
                 $j->version++;
@@ -274,7 +277,7 @@ class JournalController extends Controller
             $j = Journal::lockForUpdate()->findOrFail($journal->id);
             abort_if($j->version !== (int) $data['version'], 409, 'Laporan berubah. Muat ulang sebelum meninjau.');
             abort_unless($j->status === 'pending', 422, 'Hanya laporan menunggu tinjauan yang dapat diperiksa.');
-            $j->update(['status' => $data['decision'], 'reviewer_id' => auth()->id(), 'reviewed_at' => now(), 'correction_note' => $data['decision'] === 'correction' ? $data['note'] : null, 'version' => $j->version + 1]);
+            $j->update(['status' => $data['decision'], 'reviewer_id' => auth()->id(), 'reviewed_at' => now(), 'auto_reviewed_at' => null, 'correction_note' => $data['decision'] === 'correction' ? $data['note'] : null, 'version' => $j->version + 1]);
             if ($data['decision'] === 'correction') {
                 Notice::create(['user_id' => $j->student->user_id, 'key' => 'correction:'.$j->id.':'.$j->version, 'message' => 'Perbaiki jurnal '.$j->date->translatedFormat('d F Y').': '.$data['note'], 'url' => '/jurnal/'.$j->id]);
             }

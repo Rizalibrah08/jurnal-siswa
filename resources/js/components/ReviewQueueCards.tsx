@@ -19,14 +19,13 @@ export function submissionLabel(journal: Journal): string {
 
 export default function ReviewQueueCards({
     journals,
+    className = "space-y-4 md:hidden",
 }: {
     journals: Journal[];
+    className?: string;
 }) {
     return (
-        <div
-            className="space-y-4 md:hidden"
-            aria-label="Daftar antrean tinjauan"
-        >
+        <div className={className} aria-label="Daftar antrean tinjauan">
             {journals.map((journal) => (
                 <article className="card" key={journal.id}>
                     <h3>{journal.student.name}</h3>

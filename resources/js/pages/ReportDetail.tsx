@@ -84,6 +84,28 @@ export default function ReportDetail({ journal }: { journal: Journal }) {
                 </Badge>
                 {journal.is_haid && <Badge tone="amber">Haid</Badge>}
             </div>
+            {journal.status === "reviewed" && journal.auto_reviewed_at && (
+                <div className="alert green">
+                    <div>
+                        <strong>Disetujui otomatis oleh sistem</strong>
+                        <p>
+                            Waktu pengisian sudah berakhir. Disetujui pada{" "}
+                            {new Date(journal.auto_reviewed_at).toLocaleString(
+                                "id-ID",
+                                {
+                                    day: "numeric",
+                                    month: "short",
+                                    year: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                    timeZone: "Asia/Jakarta",
+                                },
+                            )}{" "}
+                            WIB.
+                        </p>
+                    </div>
+                </div>
+            )}
             <p className="muted text-sm mb-6">
                 Jawaban wali diperbarui otomatis. Pembaruan dijeda selama
                 mengisi tinjauan atau alasan pembukaan jurnal.
